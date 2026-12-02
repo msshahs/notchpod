@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<!-- AppIcon at 16 and 32 px: the same picture as AppIcon.svg, simplified so it reads that small (bigger island, plain laptop). -->
+<defs>
+  <clipPath id="body"><path d="M383.41,100.00 L640.59,100.00 C722.19,100.00 763.00,100.00 806.92,113.89 C854.88,131.34 892.66,169.12 910.11,217.08 C924.00,261.00 924.00,301.81 924.00,383.41 L924.00,640.59 C924.00,722.19 924.00,763.00 910.11,806.92 C892.66,854.88 854.88,892.66 806.92,910.11 C763.00,924.00 722.19,924.00 640.59,924.00 L383.41,924.00 C301.81,924.00 261.00,924.00 217.08,910.11 C169.12,892.66 131.34,854.88 113.89,806.92 C100.00,763.00 100.00,722.19 100.00,640.59 L100.00,383.41 C100.00,301.81 100.00,261.00 113.89,217.08 C131.34,169.12 169.12,131.34 217.08,113.89 C261.00,100.00 301.81,100.00 383.41,100.00 Z"/></clipPath>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050c20"/><stop offset="0.6" stop-color="#0f2f68"/><stop offset="1" stop-color="#2a63ad"/></linearGradient>
+  <linearGradient id="scr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123a7e"/><stop offset="0.7" stop-color="#3d84d2"/><stop offset="1" stop-color="#f7c49a"/></linearGradient>
+  <filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="22"/></filter>
+</defs>
+<g clip-path="url(#body)">
+  <rect x="100" y="100" width="824" height="824" fill="url(#bg)"/>
+  <ellipse cx="512" cy="430" rx="300" ry="40" fill="#F4B860" opacity="0.75" filter="url(#b)"/>
+  <rect x="236" y="500" width="552" height="330" rx="30" fill="#d3d6db"/>
+  <rect x="262" y="526" width="500" height="290" rx="12" fill="url(#scr)"/>
+  <rect x="180" y="830" width="664" height="40" rx="18" fill="#e6e8eb"/>
+  <path d="M170,150 L854,150 L854,330 Q854,420 764,420 L260,420 Q170,420 170,330 Z" fill="#000"/>
+  <path d="M170,330 Q170,420 260,420 L764,420 Q854,420 854,330" fill="none" stroke="#F4B860" stroke-width="16"/>
+  <rect x="214" y="200" width="176" height="170" rx="34" fill="#3a3c44"/>
+  <rect x="424" y="200" width="176" height="170" rx="34" fill="#3a3c44"/>
+  <rect x="634" y="200" width="176" height="170" rx="34" fill="#3a3c44"/>
+  <rect x="244" y="236" width="70" height="70" rx="16" fill="#F4B860"/>
+</g>
+</svg>

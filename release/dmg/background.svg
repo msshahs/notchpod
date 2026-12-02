@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="800" viewBox="0 0 660 400">
+  <!-- Notchpod DMG window: soft dawn (the tour's light artwork), the black island at the top edge, Champagne #F4B860 accent.
+       Light on purpose: Finder draws the icon labels in dark text. Icon slots: app (170,200), Applications (490,200). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E7ECF8"/><stop offset="1" stop-color="#FBF6EE"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0" r="0.6">
+      <stop offset="0" stop-color="#F4B860" stop-opacity="0.35"/><stop offset="1" stop-color="#F4B860" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="660" height="400" fill="url(#bg)"/>
+  <rect width="660" height="400" fill="url(#glow)"/>
+  <!-- the island hanging from the top edge, with its light -->
+  <path d="M255 0 H405 V10 Q405 34 381 34 H279 Q255 34 255 10 Z" fill="#0B0C10"/>
+  <circle cx="330" cy="17" r="4" fill="#F4B860"/>
+  <text x="330" y="104" text-anchor="middle" font-family="-apple-system, 'SF Pro Display', Helvetica, sans-serif"
+        font-size="22" font-weight="700" fill="#16171A">Drag Notchpod to Applications</text>
+  <path d="M252 200 Q330 172 400 200" fill="none" stroke="#F4B860" stroke-width="6" stroke-linecap="round"/>
+  <path d="M392 186 L410 203 L387 210" fill="none" stroke="#E9A23B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="330" y="360" text-anchor="middle" font-family="-apple-system, Helvetica, sans-serif" font-size="12"
+        fill="#5D6270">Free and open source · nothing leaves your Mac</text>
+</svg>

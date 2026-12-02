@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>app.notchpod.Notchpod</string>
+  <key>CFBundleName</key><string>Notchpod</string>
+  <key>CFBundleDisplayName</key><string>Notchpod</string>
+  <key>CFBundleExecutable</key><string>Notchpod</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>4</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSUIElement</key><true/>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>ITSAppUsesNonExemptEncryption</key><false/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Notchpod shows a pop-up at the notch when your AirPods or other Bluetooth devices connect or disconnect. Nothing leaves your Mac.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Notchpod shows your next event beside the notch and your day in the open island. It only reads events and never changes them. Nothing leaves your Mac.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Notchpod plays, pauses and skips songs in Music and shows the artwork when you use the controls in the island. Nothing leaves your Mac.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Notchpod listens for a few seconds only when you press "What's playing?" on the music card, to recognize the song. The sound is turned into a signature on your Mac; only that signature is matched by Apple. Nothing is recorded or saved.</string>
+  <key>NSCameraUsageDescription</key><string>Notchpod shows your camera as a mirror in the open island, only while the Mirror card is open. Nothing is recorded and nothing leaves your Mac.</string>
+  <key>NSHumanReadableCopyright</key><string>MIT License</string>
+</dict></plist>

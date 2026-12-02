@@ -1,0 +1,1 @@
+Vendored from https://github.com/ungive/mediaremote-adapter at commit 2ef957c (2026-11-23), unmodified. BSD-3-Clause (LICENSE). Built and bundled by scripts/make-app.sh only for BUILD=website.

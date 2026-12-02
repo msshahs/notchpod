@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Sandbox + the fewest entitlements. No network entitlement, ever: the sandbox then blocks all networking.
+     device.bluetooth: IOBluetooth for the Bluetooth/AirPods pop-ups (opt-in; macOS asks).
+     device.audio-input: song recognition ("What's playing?"), opt-in; the microphone runs only for the few seconds
+       after the user presses the button (macOS asks on first use). ShazamKit needs no extra entitlement.
+     device.camera: the Mirror widget, opt-in; the camera runs only while the island shows it (macOS asks).
+     personal-information.calendars: EventKit, only after the user turns Calendar on (macOS asks).
+     automation.apple-events + scripting-targets: Music's playback and library-read access groups only (controls, seek
+       via `player position` (playback, rw) and artwork; macOS asks on first use). Spotify control is website-build only.
+     temporary-exception.apple-events (Safari, Chrome): "Browser music", off by default: reads the title of a YouTube /
+       YouTube Music tab (macOS asks once per browser when the user turns it on). The only temporary exception.
+     files.user-selected.read-write + files.bookmarks.app-scope: files dropped on the shelf survive a relaunch, and
+       Convert writes next to originals inside folders the user allowed. -->
+<plist version="1.0"><dict>
+  <key>com.apple.security.app-sandbox</key><true/>
+  <key>com.apple.security.device.bluetooth</key><true/>
+  <key>com.apple.security.device.camera</key><true/>
+  <key>com.apple.security.device.audio-input</key><true/>
+  <key>com.apple.security.personal-information.calendars</key><true/>
+  <key>com.apple.security.automation.apple-events</key><true/>
+  <key>com.apple.security.scripting-targets</key>
+  <dict>
+    <key>com.apple.Music</key>
+    <array><string>com.apple.Music.playback</string><string>com.apple.Music.library.read</string></array>
+  </dict>
+  <key>com.apple.security.temporary-exception.apple-events</key>
+  <array><string>com.apple.Safari</string><string>com.google.Chrome</string></array>
+  <key>com.apple.security.files.user-selected.read-write</key><true/>
+  <key>com.apple.security.files.bookmarks.app-scope</key><true/>
+</dict></plist>
