@@ -4,11 +4,8 @@ import SwiftUI
 
 #if DEBUG
 extension Snapshot {
-  /// App Store art (`--snapshots dir --appstore`): the island's real states at 3× on a transparent background, to be
-  /// laid on the store backdrops by scripts/release-screenshots.sh. Neutral fixtures: no third-party app names or icons.
-  @MainActor static func appStore(to dir: URL) {
-    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let k: CGFloat = 3, m = DemoData.model
+  /// Neutral fixtures for public art (App Store, website): no third-party app names or icons.
+  @MainActor static func neutralFixtures(_ m: AppModel) {
     m.sourceBundleID = nil   // no player icon badge on the artwork
     var h = ClipHistory()
     let clips: [(ClipItem.Kind, String, String, Double)] = [
@@ -33,6 +30,14 @@ extension Snapshot {
                                           allDay: $0.allDay, colorHex: $0.colorHex) }
     m.capture = CaptureState(mic: true, app: "Video call")
     Prefs.shared.clipboardOn = true; Prefs.shared.mirrorOn = false
+  }
+
+  /// App Store art (`--snapshots dir --appstore`): the island's real states at 3× on a transparent background, to be
+  /// laid on the store backdrops by scripts/release-screenshots.sh. Neutral fixtures: no third-party app names or icons.
+  @MainActor static func appStore(to dir: URL) {
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let k: CGFloat = 3, m = DemoData.model
+    neutralFixtures(m)
 
     func save(_ rep: NSBitmapImageRep, _ name: String) { try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png")) }
     func island<V: View>(_ l: IslandLayout, _ state: IslandState, side: CGFloat? = nil, bubble: AnyView? = nil, pad: CGSize = CGSize(width: 60, height: 40),

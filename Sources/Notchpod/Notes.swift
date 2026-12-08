@@ -342,7 +342,7 @@ struct NotesPane: View {
     Form {
       Section("Quick notes") {
         Row(title: "Notes widget", info: "Plain-text notes, saved on this Mac as you type (in Notchpod's container). In the island: ‹ › flip through them, + makes one (⌘N), the list shows all of them. While you type, the island stays open; click outside it to close.") {
-          Button(prefs.layout.contains(.notes) ? "In your layout" : "Add to Layout") { prefs.layout.add(.notes) }
+          Button(prefs.layout.contains(.notes) ? "In your layout" : prefs.layout.canAdd ? "Add to Layout" : "Layout full: remove one first") { prefs.layout.add(.notes) }
             .disabled(prefs.layout.contains(.notes) || !prefs.layout.canAdd)
         }
         Row(title: "Ask to send to Apple Notes when I close a note", info: "When the island closes after you typed in a note, Notchpod offers to send it to Apple Notes through the share sheet. Notchpod keeps its own copy.") {
@@ -412,7 +412,7 @@ struct NotesPane: View {
             .labelsHidden().pickerStyle(.segmented).fixedSize()
         }
         Row(title: "Mirror widget") {
-          Button(prefs.layout.contains(.mirror) ? "In your layout" : "Add to Layout") { prefs.layout.add(.mirror) }
+          Button(prefs.layout.contains(.mirror) ? "In your layout" : prefs.layout.canAdd ? "Add to Layout" : "Layout full: remove one first") { prefs.layout.add(.mirror) }
             .disabled(prefs.layout.contains(.mirror) || !prefs.layout.canAdd)
         }
       } header: { Text("Mirror") }

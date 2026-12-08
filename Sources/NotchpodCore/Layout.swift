@@ -1,15 +1,16 @@
 import CoreGraphics
 
-/// What the open island can show. The user picks up to four and drags them into order (Settings › Layout).
+/// What the open island can show. The user picks up to five and drags them into order (Settings › Layout).
 public enum WidgetKind: String, CaseIterable, Sendable, Identifiable {
   case music, shelf, calendar, timer, clipboard
   case agents, downloads, notes, mirror
+  case calculator   // new kinds go last: raw values and the order of allCases stay stable
   public var id: String { rawValue }
 
   public var title: String {
     switch self {
     case .music: "Music"; case .shelf: "Shelf"; case .calendar: "Calendar"; case .timer: "Timer"; case .clipboard: "Clipboard"
-    case .agents: "AI Agents"; case .downloads: "Downloads"; case .notes: "Notes"; case .mirror: "Mirror"
+    case .agents: "AI Agents"; case .downloads: "Downloads"; case .notes: "Notes"; case .mirror: "Mirror"; case .calculator: "Calculator"
     }
   }
   public var symbol: String {
@@ -17,27 +18,28 @@ public enum WidgetKind: String, CaseIterable, Sendable, Identifiable {
     case .music: "music.note"; case .shelf: "tray.full.fill"; case .calendar: "calendar"
     case .timer: "timer"; case .clipboard: "doc.on.clipboard.fill"
     case .agents: "sparkles"; case .downloads: "arrow.down.circle.fill"; case .notes: "note.text"; case .mirror: "camera.fill"
+    case .calculator: "plus.forwardslash.minus"
     }
   }
   /// Natural width of the widget's card at Standard size (pt), in a row with others. Heights are shared (the row).
   public var width: CGFloat {
     switch self {
-    case .music: 330; case .shelf: 220; case .calendar: 300; case .timer: 170; case .clipboard: 230
-    case .agents: 330; case .downloads: 240; case .notes: 240; case .mirror: 200
+    case .music: 260; case .shelf: 220; case .calendar: 300; case .timer: 170; case .clipboard: 230
+    case .agents: 330; case .downloads: 240; case .notes: 240; case .mirror: 200; case .calculator: 180
     }
   }
   /// Width when it is the only widget: it fills the island (NotchNook-style full player / full calendar).
   public var soloWidth: CGFloat {
     switch self {
     case .music: 540; case .calendar: 480; case .shelf, .clipboard: 460; case .timer: 400
-    case .agents: 540; case .downloads: 440; case .notes: 460; case .mirror: 400
+    case .agents: 540; case .downloads: 440; case .notes: 460; case .mirror: 400; case .calculator: 400
     }
   }
 }
 
 /// The ordered widgets of the open island. Never empty, never more than `limit`, no duplicates.
 public struct WidgetLayout: Equatable, Sendable {
-  public static let limit = 4
+  public static let limit = 5
   public static let standard = WidgetLayout([.music, .shelf, .calendar])
   public private(set) var widgets: [WidgetKind]
 
@@ -101,7 +103,7 @@ public enum IslandSize: String, CaseIterable, Sendable {
 
   /// Where each widget card sits inside an open island shape `islandWidth` wide (y-down, origin at the shape rect's
   /// top-left, ears included). The cards fill the drawn width between the side paddings, sharing it in proportion to
-  /// their natural widths: one widget fills the island, four never run off it. All cards share one height and top.
+  /// their natural widths: one widget fills the island, five never run off it. All cards share one height and top.
   public func cardFrames(for layout: WidgetLayout, notchHeight: CGFloat, islandWidth: CGFloat) -> [CGRect] {
     let n = natural(layout), total = n.reduce(0, +), side = Self.ear + Self.pad
     let inner = islandWidth - 2 * side - CGFloat(n.count - 1) * Self.gap

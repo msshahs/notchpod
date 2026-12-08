@@ -51,7 +51,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .general: "Start with your Mac, choose how the island opens, replay the tour or quit."
     case .appearance: "Black like the camera housing or glass; one accent colour, the size and how it moves."
-    case .layout: "Pick up to four widgets for the open island and drag them into order."
+    case .layout: "Pick up to five widgets for the open island and drag them into order."
     case .displays: "Show, hover-only or off on each screen, where pop-ups appear, and Apple's island."
     case .gestures: "Swipe on the notch to open, close and skip songs, and try your swipes here."
     case .popups: "Small pop-ups beside the notch for volume, charging, accessories, AirPods, Focus and songs."
@@ -75,14 +75,14 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .general: "login startup open hover click haptic menu bar icon status tour replay reset quit"
     case .appearance: "black glass accent colour color size compact large motion spring simple off reduce idle"
-    case .layout: "widgets order reorder music shelf calendar timer clipboard edit workspace"
+    case .layout: "widgets order reorder music shelf calendar timer clipboard calculator edit workspace"
     case .displays: "screen external monitor all displays hover only off pop-ups island mac dynamic"
-    case .gestures: "swipe trackpad skip tester two finger"
+    case .gestures: "swipe trackpad skip tester two finger direction reverse natural scrolling"
     case .popups: "wings hud volume battery charging airpods bluetooth focus do not disturb test menu bar safe below mouse keyboard trackpad controller microphone camera in use"
     case .music: "spotify now playing controls artwork skip"
     case .shelf: "files drop airdrop convert pocket shake jpg png heic folders"
     case .clipboard: "history paste password copy search shortcut"
-    case .calendar: "events month week timer presets live activity"
+    case .calendar: "events month week timer presets sound alarm live activity"
     case .agents: "ai agent claude code codex hooks approve deny session terminal connect"
     case .downloads: "download progress safari chrome firefox folder"
     case .notes: "notes text jot apple notes export share mirror camera"
@@ -455,7 +455,7 @@ private struct AppearancePane: View {
   }
 }
 
-/// The layout editor: the real open island in miniature; drag tiles to reorder, × to remove, + to add (max 4).
+/// The layout editor: the real open island in miniature; drag tiles to reorder, × to remove, + to add (max 5).
 private struct LayoutPane: View {
   let app: AppDelegate
   @Bindable var prefs = Prefs.shared
@@ -482,7 +482,7 @@ private struct LayoutPane: View {
         }
         .animation(.spring(duration: 0.25, bounce: 0.15), value: prefs.layout)
       } header: { Text("Your widgets · \(prefs.layout.widgets.count) of \(WidgetLayout.limit)") } footer: {
-        Text("Drag to reorder. Up to four, so the island stays calm.").font(.caption)
+        Text("Drag to reorder. Up to five, so the island stays calm.").font(.caption)
       }
       Section("Add a widget") {
         if prefs.layout.available.isEmpty { Text("All widgets are in use.").foregroundStyle(.secondary) }
@@ -517,9 +517,10 @@ struct WidgetTile: View {
   var body: some View {
     VStack(spacing: 6) {
       Image(systemName: kind.symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(Brand.accent)
-      Text(kind.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white)
+      Text(kind.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
     }
-    .frame(width: 104, height: 70)
+    .padding(.horizontal, 4)
+    .frame(minWidth: 72, maxWidth: 104, minHeight: 70, maxHeight: 70)   // five share the row at the smallest window
     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.black))
     .overlay(alignment: .topTrailing) {
       if removable {
@@ -593,8 +594,12 @@ private struct GesturesPane: View {
         }
         legend("arrow.down", "Swipe down", "Open")
         legend("arrow.up", "Swipe up", "Close")
-        legend("arrow.right", "Swipe right", "Next song")
-        legend("arrow.left", "Swipe left", "Previous song")
+        legend("arrow.right", "Swipe right", prefs.swipeSongs == .natural ? "Next song" : "Previous song")
+        legend("arrow.left", "Swipe left", prefs.swipeSongs == .natural ? "Previous song" : "Next song")
+        Row(title: "Song swipes", info: "Natural: fingers right plays the next song. Reversed: fingers left plays the next song. Swipes follow your fingers, so this means the same whether natural scrolling (System Settings › Trackpad) is on or off.") {
+          Picker("", selection: $prefs.swipeSongs) { ForEach(SwipeSongs.allCases, id: \.self) { Text($0.title).tag($0) } }
+            .labelsHidden().pickerStyle(.segmented).fixedSize()
+        }
       }
       Section {
         GestureTester().frame(height: 150)
@@ -639,8 +644,8 @@ struct GestureTester: NSViewRepresentable {
       let (sym, text) = switch s {
       case .down: ("arrow.down.circle.fill", "Down: opens")
       case .up: ("arrow.up.circle.fill", "Up: closes")
-      case .left: ("arrow.left.circle.fill", "Fingers left: previous song")
-      case .right: ("arrow.right.circle.fill", "Fingers right: next song")
+      case .left: ("arrow.left.circle.fill", "Fingers left: \(Prefs.shared.swipeSongs.next(.left)! ? "next" : "previous") song")
+      case .right: ("arrow.right.circle.fill", "Fingers right: \(Prefs.shared.swipeSongs.next(.right)! ? "next" : "previous") song")
       }
       arrow.image = NSImage(systemSymbolName: sym, accessibilityDescription: text)
       label.stringValue = text
@@ -927,13 +932,48 @@ private struct CalendarPane: View {
         }
       }
       Section {
-        LabeledContent("Presets") { Text("1 · 5 · 10 · 25 minutes, +1 minute while running").foregroundStyle(.secondary) }
+        ForEach(prefs.timerPresets.indices, id: \.self) { i in
+          HStack {
+            Text("Preset \(i + 1)")
+            Spacer()
+            TextField("", value: preset(i), format: .number).labelsHidden().frame(width: 52).multilineTextAlignment(.trailing)
+              .accessibilityLabel("Preset \(i + 1) minutes")
+            Stepper("", value: preset(i), in: TimerPresets.range).labelsHidden()
+            Text("min").foregroundStyle(.secondary)
+            Button { prefs.timerPresets.remove(at: i) } label: { Image(systemName: "minus.circle") }
+              .buttonStyle(.borderless).disabled(prefs.timerPresets.count == 1).accessibilityLabel("Remove preset \(i + 1)")
+          }
+        }
+        HStack {
+          Button("Add Preset") { prefs.timerPresets.append(min((prefs.timerPresets.max() ?? 0) + 5, TimerPresets.range.upperBound)) }
+            .disabled(prefs.timerPresets.count >= TimerPresets.limit)
+          Spacer()
+          Button("Restore Defaults") { prefs.timerPresets = TimerPresets.defaults }.disabled(prefs.timerPresets == TimerPresets.defaults)
+        }
+        Row(title: "Play a sound when it ends", info: "One of the Mac's alert sounds, at the system volume. The pop-up shows either way.") {
+          Toggle("", isOn: $prefs.timerSound).labelsHidden().toggleStyle(PodSwitch())
+        }
+        Row(title: "Sound") {
+          HStack(spacing: 6) {
+            Picker("", selection: $prefs.timerSoundName) { ForEach(TimerSound.names, id: \.self) { Text($0).tag($0) } }.labelsHidden().fixedSize()
+            Button { TimerSound.play(prefs.timerSoundName) } label: { Image(systemName: "play.circle") }.buttonStyle(.borderless).accessibilityLabel("Play the sound")
+          }
+        }
+        .disabled(!prefs.timerSound)
+        .onChange(of: prefs.timerSoundName) { _, n in TimerSound.play(n) }   // picking one plays it
         LabeledContent { Text("Ring and time beside the notch").foregroundStyle(.secondary) } label: { Text("While it runs") }
         LabeledContent { Text("macOS 27.3 and later (planned)").foregroundStyle(.secondary) } label: {
           HStack(spacing: 5) { Text("Live Activity"); InfoButton(text: "On macOS 27.3 the timer will also show in Apple's menu-bar Live Activities and Dynamic Island. The macOS SDK on this build machine doesn't offer ActivityKit for Mac yet, so it isn't in this version.") }
         }
-      } header: { Text("Timer") }
+      } header: { Text("Timer") } footer: {
+        Text("Up to four start buttons on the timer card, shortest first. +1 minute while it runs.").font(.caption)
+      }
     }
+  }
+  /// One preset, clamped to 1 minute … 24 hours; safe while a row is being removed.
+  private func preset(_ i: Int) -> Binding<Int> {
+    Binding(get: { prefs.timerPresets.indices.contains(i) ? prefs.timerPresets[i] : 1 },
+            set: { v in if prefs.timerPresets.indices.contains(i) { prefs.timerPresets[i] = min(max(v, TimerPresets.range.lowerBound), TimerPresets.range.upperBound) } })
   }
 }
 

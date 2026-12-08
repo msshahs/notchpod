@@ -256,18 +256,35 @@ public enum MenuBarSafety {
 public enum DecorGroup: CaseIterable, Sendable {
   case left, right, centre, hat, park
   /// The spot this group is tied to (island-local, y-down).
-  public func anchor(_ s: ShapeSize, menuBar: CGFloat, statusLeft: CGFloat? = nil) -> CGPoint {
+  public func anchor(_ s: ShapeSize, menuBar: CGFloat, statusLeft: CGFloat? = nil, notch: Bool = true) -> CGPoint {
     let half = DecorGeometry.halfWidth(s)
     switch self {
     case .left: return CGPoint(x: -half, y: s.height)
     case .right: return CGPoint(x: half, y: s.height)
     case .centre: return CGPoint(x: 0, y: s.height)
-    case .hat: return HatSpot.point(s)
-    case .park: return SleighPark.spot(s, menuBar: menuBar, statusLeft: statusLeft).point
+    case .hat: return HatSpot.point(s, notch: notch)
+    case .park: return SleighPark.spot(s, menuBar: menuBar, statusLeft: statusLeft, notch: notch).point
     }
   }
   /// Overlap past the centre for split strips: a half stays seamless while the island grows by up to 2 × this.
   public static let overlap: CGFloat = 44
+}
+
+/// When a look repaints its pictures (`built`: the shape they are painted for). Pieces only ride their group's offset,
+/// so pictures painted for another size clip at the centre line or slide behind the island (closing from open on a
+/// pill showed two trees and a star): a resting shape that isn't close to `built`, or one far bigger, repaints before
+/// the morph, so what rides the spring is already the target's. The hover swell rides on the resting pictures.
+public enum DecorRepaint {
+  public static func close(_ a: ShapeSize, _ b: ShapeSize?) -> Bool {
+    guard let b else { return false }
+    return abs(a.width - b.width) <= 40 && abs(a.height - b.height) <= 2 && a.bottomRadius == b.bottomRadius
+  }
+  public static func before(_ state: IslandState, _ s: ShapeSize, built b: ShapeSize?) -> Bool {
+    guard s.width > 0 else { return false }   // Only on hover at rest: nothing is drawn, nothing to paint for
+    guard let b else { return true }
+    if s.width > b.width + 1.6 * DecorGroup.overlap || s.height > b.height + 60 { return true }
+    return state != .peek && state != .compactPeek && !close(s, b)
+  }
 }
 
 /// The Santa hat hangs off the island's outer top-left corner, over the menu bar beside it (the design), in every
@@ -275,9 +292,12 @@ public enum DecorGroup: CaseIterable, Sendable {
 /// short shape (a live activity, a pop-up) it tucks away.
 public enum HatSpot {
   public static let scale: CGFloat = 0.95
-  // A fixed gap from the island's side edge in every state (the fur band, ±4.5 pt, sits just outside the black;
-  // tied to the full width it drifted away when the open island's ears grew).
-  public static func point(_ s: ShapeSize) -> CGPoint { CGPoint(x: -DecorGeometry.halfWidth(s) - 11, y: 0) }
+  // A fixed gap from the island's side edge in every state (tied to the full width it drifted away when the open
+  // island's ears grew). Beside a hardware notch the camera housing hides what's close, so the hat keeps 11 pt; on a
+  // drawn island (`notch` false) the fur band (±4.5 pt round the anchor) just touches the side edge.
+  public static func point(_ s: ShapeSize, notch: Bool = true) -> CGPoint {
+    CGPoint(x: -DecorGeometry.halfWidth(s) - (notch ? 11 : 4.5 * scale), y: 0)
+  }
   public static func visible(_ s: ShapeSize) -> Bool { s.height > 60 || s.width <= 240 }
 }
 
@@ -286,8 +306,8 @@ public enum HatSpot {
 /// otherwise just under the menu-bar line, on a small cloud.
 public enum SleighPark {
   public static let scale: CGFloat = 0.86, width: CGFloat = 62
-  public static func spot(_ s: ShapeSize, menuBar: CGFloat, statusLeft: CGFloat?) -> (point: CGPoint, inMenuBar: Bool) {
-    let x = DecorGeometry.halfWidth(s) + 10   // same gap from the side edge as the hat, open or closed
+  public static func spot(_ s: ShapeSize, menuBar: CGFloat, statusLeft: CGFloat?, notch: Bool = true) -> (point: CGPoint, inMenuBar: Bool) {
+    let x = DecorGeometry.halfWidth(s) + (notch ? 10 : 4)   // from the side edge, open or closed; tighter without a camera housing
     if s.height < 40, let left = statusLeft, x + width * scale + 6 <= left { return (CGPoint(x: x, y: menuBar - 5), true) }
     return (CGPoint(x: x, y: menuBar + 25), false)
   }

@@ -379,7 +379,7 @@ private struct MusicScene: View {
         }
       }
       Cursor(at: t < 2.4 ? mix(CGPoint(x: 520, y: 230), CGPoint(x: 352, y: 14), smooth(ramp(t, 1.4, 2.3)))
-               : mix(CGPoint(x: 352, y: 14), CGPoint(x: 280, y: 92), smooth(ramp(t, 3.4, 4.0))),
+               : mix(CGPoint(x: 352, y: 14), CGPoint(x: 297, y: 92), smooth(ramp(t, 3.4, 4.0))),   // the play button of the compact music card
              pressed: t > 4.3 && t < 4.5, opacity: 1 - ramp(t, 6.2, 6.5))
       if t > 4.8 { Hint(text: "Song recognition: “What's playing?”").opacity(inOut(t, 4.8, 9.2)) }
     }

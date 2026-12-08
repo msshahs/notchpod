@@ -165,7 +165,6 @@ struct DownloadRow: View {
 @MainActor final class MirrorCamera {
   static let shared = MirrorCamera()
   let session = AVCaptureSession()
-  private var configured = false
   private let queue = DispatchQueue(label: "app.notchpod.mirror")
 
   static var access: AppModel.Access {
@@ -182,15 +181,19 @@ struct DownloadRow: View {
 
   private(set) var isRunning = false   // the in-use indicator leaves our own camera out
   func run(_ on: Bool) {
-    guard Self.access == .allowed else { return }
+    guard Self.access == .allowed else { isRunning = false; return }
     isRunning = on
-    if on && !configured {
-      configured = true
-      session.sessionPreset = .medium
-      if let d = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: d), session.canAddInput(input) { session.addInput(input) }
-    }
     let s = UnsafeTransfer(session)
-    queue.async { on ? s.value.startRunning() : s.value.stopRunning() }   // start/stop block: off the main thread
+    // Configure and start/stop on the session's own queue (both block). The input is added on the first start that
+    // finds a camera, and again later if it wasn't there yet (1.0 marked it configured even when adding failed).
+    queue.async {
+      let session = s.value
+      if on && session.inputs.isEmpty, let d = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: d), session.canAddInput(input) {
+        session.beginConfiguration(); session.sessionPreset = .medium; session.addInput(input); session.commitConfiguration()
+      }
+      if on && session.inputs.isEmpty { log.error("mirror: no camera input"); return }
+      on ? session.startRunning() : session.stopRunning()
+    }
     log.info("mirror camera \(on ? "on" : "off", privacy: .public)")
   }
 }
@@ -217,7 +220,10 @@ struct MirrorWidget: View {
     if !Prefs.shared.mirrorOn {
       Offer(symbol: "camera", title: "Mirror", text: "Check yourself before a call.", button: "Turn On", action: actions.enableMirror)
     } else if app.cameraAccess == .denied {
-      Offer(symbol: "camera.fill", title: "Camera is off", text: "Allow Notchpod in System Settings › Camera.", button: "Open Settings") { AppDelegate.openPrivacy("Privacy_Camera") }
+      Offer(symbol: "camera.fill", title: "Camera is off", text: "Allow camera in System Settings.", button: "Open Settings") { AppDelegate.openPrivacy("Privacy_Camera") }
+    } else if app.cameraAccess != .allowed {
+      // Mirror on but never asked (or the answer was reset): ask now instead of a black card.
+      Offer(symbol: "camera", title: "Mirror", text: "Notchpod needs the camera for the mirror.", button: "Allow Camera", action: actions.enableMirror)
     } else if live {
       let p = Prefs.shared
       Group {

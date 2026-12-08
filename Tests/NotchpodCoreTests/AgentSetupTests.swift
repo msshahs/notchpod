@@ -32,7 +32,7 @@ private let moved = "/Users/u/Downloads/Notchpod 2.app/Contents/Helpers/notchpod
     #expect(hooks["PreToolUse"]?.count == 2 && hooks["Stop"]?.count == 2)              // theirs first, then ours
     #expect(out.contains("~/bin/guard.sh") && out.contains("say done"))
     #expect(AgentSetup.claudeCommands(out).count == AgentSetup.claudeEvents.count)
-    #expect(out.contains(#""command": "'\#(helper)' claude""#) && out.contains(#""timeout": 130"#))
+    #expect(AgentSetup.claudeCommands(out).allSatisfy { $0 == AgentSetup.command(helper: helper, "claude") } && out.contains(#""timeout": 130"#))
   }
 
   @Test func idempotentAndReversible() throws {
@@ -68,13 +68,13 @@ private let moved = "/Users/u/Downloads/Notchpod 2.app/Contents/Helpers/notchpod
 
   @Test func refreshMovesOnlyOurPaths() throws {
     var t = try AgentSetup.claudeConnect(existing, helper: moved)
-    t = t.replacingOccurrences(of: "notchpod-agent' claude\"", with: "notchpod-agent' claude --private\"", options: [], range: t.range(of: "notchpod-agent' claude\""))
+    t = t.replacingOccurrences(of: "' claude; fi\"", with: "' claude --private; fi\"", options: [], range: t.range(of: "' claude; fi\""))
     let r = try #require(AgentSetup.claudeRefresh(t, helper: helper))
-    #expect(!r.contains("Notchpod 2.app") && r.contains("~/bin/guard.sh") && r.contains("'\(helper)' claude --private"))
+    #expect(!r.contains("Notchpod 2.app") && r.contains("~/bin/guard.sh") && AgentSetup.claudeCommands(r).contains(AgentSetup.command(helper: helper, "claude --private")))
     #expect(AgentSetup.claudeCommands(r).count == AgentSetup.claudeEvents.count)
     #expect(AgentSetup.claudeRefresh(r, helper: helper) == nil)                       // already right: no write
     #expect(AgentSetup.claudeRefresh(existing, helper: helper) == nil)                // nothing of ours
-    #expect(AgentSetup.refreshed(command: "/Old/Notchpod.app/Contents/Helpers/notchpod-agent claude", helper: helper) == "'\(helper)' claude")
+    #expect(AgentSetup.refreshed(command: "/Old/Notchpod.app/Contents/Helpers/notchpod-agent claude", helper: helper) == AgentSetup.command(helper: helper, "claude"))
     #expect(AgentSetup.refreshed(command: "~/bin/guard.sh", helper: helper) == nil)
   }
 
@@ -82,7 +82,7 @@ private let moved = "/Users/u/Downloads/Notchpod 2.app/Contents/Helpers/notchpod
   /// still removes exactly ours.
   @Test func refreshAddsNewEventsToAnExistingConnection() throws {
     var old = try AgentSetup.claudeConnect(existing, helper: helper)
-    old = old.replacingOccurrences(of: "' claude\"", with: "' claude --private\"")
+    old = old.replacingOccurrences(of: "' claude; fi\"", with: "' claude --private; fi\"")
     var o = try #require(JSONSerialization.jsonObject(with: Data(old.utf8)) as? [String: Any])
     var hooks = try #require(o["hooks"] as? [String: Any])
     hooks["SubagentStart"] = nil; hooks["SubagentStop"] = nil; o["hooks"] = hooks
@@ -90,7 +90,7 @@ private let moved = "/Users/u/Downloads/Notchpod 2.app/Contents/Helpers/notchpod
     #expect(AgentSetup.claudeCommands(old).count == AgentSetup.claudeEvents.count - 2)
     let up = try #require(AgentSetup.claudeRefresh(old, helper: helper))
     let cmds = AgentSetup.claudeCommands(up)
-    #expect(cmds.count == AgentSetup.claudeEvents.count && cmds.allSatisfy { $0 == "'\(helper)' claude --private" })
+    #expect(cmds.count == AgentSetup.claudeEvents.count && cmds.allSatisfy { $0 == AgentSetup.command(helper: helper, "claude --private") })
     #expect(up.contains("~/bin/guard.sh") && up.contains("say done"))
     #expect(AgentSetup.claudeRefresh(up, helper: helper) == nil)                 // up to date: no write
     #expect(try AgentSetup.claudeDisconnect(up).removed == AgentSetup.claudeEvents.count)
@@ -197,7 +197,7 @@ private let moved = "/Users/u/Downloads/Notchpod 2.app/Contents/Helpers/notchpod
     #expect(before[.modificationDate] as? Date == after[.modificationDate] as? Date)
   }
 
-  @Test func keepsTheNewestThreeOfOurBackupsOnly() throws {
+  @Test func keepsOnlyTheNewestOfOurBackups() throws {
     let d = try tempDir(); defer { try? FileManager.default.removeItem(at: d) }
     let f = d.appendingPathComponent("settings.json")
     try Data("{}\n".utf8).write(to: f)
@@ -211,10 +211,9 @@ private let moved = "/Users/u/Downloads/Notchpod 2.app/Contents/Helpers/notchpod
       #expect(r == .written(backup: AgentConfigFile.backupName("settings.json", date: t0.addingTimeInterval(Double(k) * 60))))
     }
     let ours = names(d).filter { AgentConfigFile.isBackup($0, of: "settings.json") }
-    #expect(ours == (2..<5).map { AgentConfigFile.backupName("settings.json", date: t0.addingTimeInterval(Double($0) * 60)) })
+    #expect(ours == (4..<5).map { AgentConfigFile.backupName("settings.json", date: t0.addingTimeInterval(Double($0) * 60)) })
     for o in others { #expect(names(d).contains(o)) }
     #expect(AgentConfigFile.pruneBackups(of: f) == 0)
-    #expect(AgentConfigFile.pruneBackups(of: f, keep: 1) == 2)
   }
 
   @Test func codexToo() throws {
@@ -235,5 +234,113 @@ private let moved = "/Users/u/Downloads/Notchpod 2.app/Contents/Helpers/notchpod
     #expect(!AgentConfigFile.isBackup("settings.json.notchpod-backup-2026-11-29-22504x", of: "settings.json"))
     #expect(!AgentConfigFile.isBackup("settings.json.notchpod-backup-2026-11-29-2250470", of: "settings.json"))
     #expect(!AgentConfigFile.isBackup("xsettings.json.notchpod-backup-2026-11-29-225047", of: "settings.json"))
+  }
+}
+
+/// The 2026-12-08 incident: 1.1.0's launch refresh spliced the new path into the guarded command and wrote broken shell,
+/// failing every Claude Code tool call. Our hooks are now always rewritten whole to one guarded form, checked with `sh -n`.
+@Suite struct GuardedHookTests {
+  let guarded = AgentSetup.command(helper: helper, "claude")
+  /// A settings.json whose only Notchpod hooks use `command`, next to someone else's hooks (one of them not even valid shell).
+  func settings(_ command: String, events: [String] = AgentSetup.claudeEvents) -> String {
+    let ours = events.map { "\"\($0)\": [{ \"hooks\": [{ \"type\": \"command\", \"command\": \(JSONValue.quote(command)), \"timeout\": \($0 == "PermissionRequest" ? 130 : 5) }] }]" }
+    return """
+      {
+        "model": "opus",
+        "hooks": {
+          "PreCompact": [{ "matcher": "auto", "hooks": [{ "type": "command", "command": "if [ -x ~/x ]; then ~/x; fi" }, { "type": "command", "command": "their 'broken" }] }],
+          \(ours.joined(separator: ",\n    "))
+        }
+      }
+      """
+  }
+  let theirs = ["if [ -x ~/x ]; then ~/x; fi", "their 'broken"]
+  func all(_ t: String) -> [String] {
+    let o = JSONValue.parse(t)!.object!.first { $0.0 == "hooks" }!.1.object!
+    return o.flatMap { $0.1.array! }.flatMap { $0.object!.first { $0.0 == "hooks" }!.1.array! }.compactMap { $0.string("command") }
+  }
+
+  @Test func canonicalFormIsGuardedAndParses() {
+    let p = "/Users/me/Documents/mac-apps/apps/notchpod/build/Notchpod.app/Contents/Helpers/notchpod-agent"
+    #expect(AgentSetup.command(helper: p, "claude") == "if [ -x '\(p)' ]; then '\(p)' claude; fi")   // the exact guarded form
+    for h in [helper, moved, "/A/It's \"odd\" $HOME `x`.app/Contents/Helpers/notchpod-agent"] {
+      #expect(AgentSetup.parses(AgentSetup.command(helper: h, "claude --private")))
+    }
+    #expect(!AgentSetup.parses("'\(helper)'' ]; then '\(helper)' claude; fi"))                         // what 1.1.0 wrote
+    #expect(AgentSetup.parses(#"for j; do :; done; "$0" codex "$j"; exec "$@""#) && AgentSetup.parses(AgentSetup.chainScript))
+  }
+
+  @Test func guardedFormAtTheSamePathIsLeftAlone() throws {
+    let t = settings(guarded)
+    #expect(AgentSetup.claudeRefresh(t, helper: helper) == nil)                                        // no write at all
+    let connected = try AgentSetup.claudeConnect(t, helper: helper)
+    #expect(try AgentSetup.claudeConnect(connected, helper: helper) == connected)
+    #expect(AgentSetup.claudeRefresh(connected, helper: helper) == nil)
+  }
+
+  @Test func everyOlderOrDamagedFormBecomesCanonical() throws {
+    let q = AgentSetup.quoted(moved)
+    let forms = [
+      "'\(helper)' claude",                                               // 1.0 plain form
+      "\(helper) claude",                                                 // unquoted, by hand
+      AgentSetup.command(helper: moved, "claude"),                        // the app moved
+      "\(q)' ]; then \(q) claude; fi",                                    // 1.1.0's broken rewrite
+      "'\(helper)'' ]; then '\(helper)' claude; fi",
+    ]
+    for f in forms {
+      let r = try #require(AgentSetup.claudeRefresh(settings(f), helper: helper), "\(f)")
+      #expect(AgentSetup.claudeCommands(r) == Array(repeating: guarded, count: AgentSetup.claudeEvents.count), "\(f)")
+      #expect(all(r).filter { !$0.contains(AgentSetup.marker) } == theirs)                             // theirs untouched, even invalid
+      #expect(AgentSetup.claudeRefresh(r, helper: helper) == nil)                                      // second launch: nothing
+    }
+    let priv = try #require(AgentSetup.claudeRefresh(settings("'\(moved)' claude --private"), helper: helper))
+    #expect(Set(AgentSetup.claudeCommands(priv)) == [AgentSetup.command(helper: helper, "claude --private")])
+  }
+
+  @Test func addsMissingEventsInCanonicalForm() throws {
+    let r = try #require(AgentSetup.claudeRefresh(settings("'\(helper)' claude", events: ["Stop"]), helper: helper))
+    #expect(AgentSetup.claudeCommands(r).count == AgentSetup.claudeEvents.count && Set(AgentSetup.claudeCommands(r)) == [guarded])
+  }
+
+  @Test func nothingOfOursMeansNoChange() throws {
+    let t = "{\n  \"hooks\": {\n    \"Stop\": [{ \"hooks\": [{ \"type\": \"command\", \"command\": \"their 'broken\" }] }]\n  }\n}\n"
+    #expect(AgentSetup.claudeRefresh(t, helper: helper) == nil)
+    #expect(try AgentSetup.claudeDisconnect(t).text == t)
+  }
+
+  /// A missing app: the hook exits 0 with no output, so the agent carries on. A present one gets its arguments.
+  @Test func missingAppIsASilentNoOp() throws {
+    let d = FileManager.default.temporaryDirectory.appendingPathComponent("np-guard-\(UUID().uuidString)/It's.app")
+    defer { try? FileManager.default.removeItem(at: d.deletingLastPathComponent()) }
+    let h = d.appendingPathComponent("Contents/Helpers/notchpod-agent")
+    func run() throws -> (Int32, String) {
+      let p = Process(), out = Pipe()
+      p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", AgentSetup.command(helper: h.path, "claude --private")]
+      p.standardOutput = out; p.standardError = out
+      try p.run(); p.waitUntilExit()
+      return (p.terminationStatus, String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+    }
+    let gone = try run()
+    #expect(gone.0 == 0 && gone.1 == "")
+    try FileManager.default.createDirectory(at: h.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("#!/bin/sh\necho \"ran $*\"\n".utf8).write(to: h)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: h.path)
+    let there = try run()
+    #expect(there.0 == 0 && there.1 == "ran claude --private\n")
+  }
+
+  /// The file side: a damaged file is repaired once with one backup; the next launches change nothing.
+  @Test func twoLaunchesGiveTheSameFile() throws {
+    let d = FileManager.default.temporaryDirectory.appendingPathComponent("np-guard-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: d) }
+    let f = d.appendingPathComponent("settings.json")
+    try Data(settings("'\(helper)'' ]; then '\(helper)' claude; fi").utf8).write(to: f)
+    let launch = { AgentConfigFile.apply(to: f) { t in t.flatMap { AgentSetup.claudeRefresh($0, helper: helper) } } }
+    guard case .written(let b?) = launch() else { Issue.record("not repaired"); return }
+    let once = try Data(contentsOf: f)
+    #expect(launch() == .unchanged && launch() == .unchanged)
+    #expect(try Data(contentsOf: f) == once)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: d.path).sorted() == ["settings.json", b])
   }
 }

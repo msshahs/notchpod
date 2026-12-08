@@ -229,10 +229,11 @@ struct PodSwitch: ToggleStyle {
         Circle().fill(.white).shadow(color: .black.opacity(0.25), radius: 1.5, y: 1).padding(2)
       }
       .frame(width: 38, height: 22)
-      .contentShape(Capsule())
-      .onTapGesture { withAnimation(.spring(duration: 0.22, bounce: 0.2)) { c.isOn.toggle() } }
       .opacity(enabled ? 1 : 0.45)
     }
+    // The label toggles too, like a checkbox's (audit: a click on "Spotify" in Exceptions did nothing).
+    .contentShape(Rectangle())
+    .onTapGesture { withAnimation(.spring(duration: 0.22, bounce: 0.2)) { c.isOn.toggle() } }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isToggle)
     .accessibilityValue(c.isOn ? "On" : "Off")

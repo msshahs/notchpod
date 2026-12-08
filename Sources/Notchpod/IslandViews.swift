@@ -17,6 +17,7 @@ import SwiftUI
   var timerCancel: () -> Void = {}
   var stopwatchToggle: () -> Void = {}
   var stopwatchReset: () -> Void = {}
+  var copyText: (String) -> Void = { _ in }   // the calculator's Copy
   var recognize: () -> Void = {}
   var shelfRemove: (ShelfFile) -> Void = { _ in }
   var shelfClear: () -> Void = {}
@@ -166,6 +167,7 @@ struct WidgetCard: View {
       case .downloads: DownloadsWidget(app: app, actions: actions)
       case .notes: NotesWidget(app: app, actions: actions)
       case .mirror: MirrorWidget(app: app, actions: actions)
+      case .calculator: CalculatorWidget(app: app, actions: actions)
       }
     }
     .padding(kind == .mirror && Prefs.shared.mirrorOn ? 6 : 12)
@@ -253,8 +255,8 @@ struct MusicWidget: View {
   var solo = false
   var body: some View {
     let np = app.nowPlaying
-    HStack(alignment: .center, spacing: solo ? 16 : 12) {
-      ArtworkTile(app: app, size: solo ? 100 : 88)
+    HStack(alignment: .center, spacing: solo ? 16 : 10) {
+      ArtworkTile(app: app, size: solo ? 100 : 64)
         .onTapGesture { actions.openPlayer() }
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -876,12 +878,13 @@ struct TimerWidget: View {
       }
     } else {
       HStack(spacing: 5) {
-        ForEach([60.0, 300, 600, 1500], id: \.self) { s in
-          Button { actions.timerStart(s) } label: {
-            Text("\(Int(s / 60))m").font(.system(size: 11, weight: .semibold)).frame(width: 30, height: 24)
+        ForEach(TimerPresets.normalized(Prefs.shared.timerPresets), id: \.self) { m in
+          Button { actions.timerStart(Double(m * 60)) } label: {
+            Text(TimerPresets.label(m)).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+              .frame(minWidth: 26, maxWidth: 36).frame(height: 24)
               .background(Capsule().fill(.white.opacity(0.1)))
           }
-          .buttonStyle(.plain).accessibilityLabel("Start a \(Int(s / 60)) minute timer")
+          .buttonStyle(.plain).accessibilityLabel("Start a \(m) minute timer")
         }
       }
     }

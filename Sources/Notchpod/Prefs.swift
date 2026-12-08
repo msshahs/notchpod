@@ -56,6 +56,13 @@ import Observation
   /// "What's playing?" on the music card (ShazamKit; the microphone is asked for on first use). Off by default.
   var songRecognition: Bool { didSet { set(songRecognition, "songRecognition", .other) } }
 
+  // Timer (Settings › Calendar & Timer): start buttons in minutes, and the sound when it ends.
+  var timerPresets: [Int] { didSet { set(timerPresets, "timerPresets", .other) } }
+  var timerSound: Bool { didSet { set(timerSound, "timerSound", .other) } }
+  var timerSoundName: String { didSet { set(timerSoundName, "timerSoundName", .other) } }
+  /// Settings › Gestures: which sideways swipe plays the next song.
+  var swipeSongs: SwipeSongs { didSet { set(swipeSongs.rawValue, "swipeSongs", .other) } }
+
   // Shelf + Pocket
   var shakeToPocket: Bool { didSet { set(shakeToPocket, "shakeToPocket", .pocket) } }
   var shakeSensitivity: ShakeDetector.Sensitivity { didSet { set(shakeSensitivity.rawValue, "shakeSensitivity", .pocket) } }
@@ -146,6 +153,10 @@ import Observation
     focusSeen = d.bool(forKey: "focusSeen")
     browserMusic = d.bool(forKey: "browserMusic")
     songRecognition = d.bool(forKey: "songRecognition")
+    timerPresets = d.array(forKey: "timerPresets") as? [Int] ?? TimerPresets.defaults
+    timerSound = b("timerSound", true)   // 1.0 always played Glass: on by default keeps that
+    timerSoundName = s("timerSoundName") ?? "Glass"
+    swipeSongs = SwipeSongs(rawValue: s("swipeSongs") ?? "") ?? .natural
     shakeToPocket = b("shakeToPocket", true)
     shakeSensitivity = ShakeDetector.Sensitivity(rawValue: s("shakeSensitivity") ?? "") ?? .normal
     clipboardOn = d.bool(forKey: "clipboardOn")
@@ -191,6 +202,7 @@ import Observation
     idleView = fresh.idleView; wingStyle = fresh.wingStyle; displayModes = fresh.displayModes; popupTarget = fresh.popupTarget; islandMac = fresh.islandMac
     haptics = fresh.haptics; browserMusic = fresh.browserMusic; songRecognition = fresh.songRecognition; menuBarIcon = fresh.menuBarIcon; gestures = fresh.gestures; quietFullScreen = fresh.quietFullScreen
     fullScreenPopups = fresh.fullScreenPopups; fullScreenHover = fresh.fullScreenHover; wings = fresh.wings; captureOn = fresh.captureOn; hotspotOn = fresh.hotspotOn; shakeToPocket = fresh.shakeToPocket
+    timerPresets = fresh.timerPresets; timerSound = fresh.timerSound; timerSoundName = fresh.timerSoundName; swipeSongs = fresh.swipeSongs
     shakeSensitivity = fresh.shakeSensitivity; clipboardOn = fresh.clipboardOn; clipboardInNotch = fresh.clipboardInNotch
     clipboardLimit = fresh.clipboardLimit; clipboardRetention = fresh.clipboardRetention; clipboardClearOnQuit = fresh.clipboardClearOnQuit
     clipboardIgnored = fresh.clipboardIgnored; clipboardHotkey = fresh.clipboardHotkey; calendarOn = fresh.calendarOn

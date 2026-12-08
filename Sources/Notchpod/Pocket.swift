@@ -71,6 +71,7 @@ import SwiftUI
   var files: [URL] = []
   var targeted = false
   var status: String?
+  var busy = false   // converting: the buttons wait
 }
 
 /// A small floating shelf that opens under the pointer after a shake during a file drag. Drop the files in, then
@@ -97,21 +98,7 @@ import SwiftUI
       origin.x = min(max(origin.x, v.minX + 8), v.maxX - Self.size.width - 8)
       origin.y = min(max(origin.y, v.minY + 8), v.maxY - Self.size.height - 8)
     }
-    if panel == nil {
-      let pn = NSPanel(contentRect: CGRect(origin: origin, size: Self.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-      pn.level = .popUpMenu; pn.isFloatingPanel = true; pn.backgroundColor = .clear; pn.isOpaque = false; pn.hasShadow = true
-      pn.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; pn.isMovableByWindowBackground = true
-      pn.isReleasedWhenClosed = false; pn.appearance = NSAppearance(named: .darkAqua)
-      let drop = PocketDropView(model: model) { [weak self] urls in self?.add(urls) }
-      let host = NSHostingView(rootView: PocketView(model: model, close: { [weak self] in self?.close() },
-                                                    keep: { [weak self] in self?.keep() }, airdrop: { [weak self] in self?.airdrop() },
-                                                    convert: { [weak self] f in self?.convert(f) }))
-      host.frame = CGRect(origin: .zero, size: Self.size); host.autoresizingMask = [.width, .height]
-      drop.frame = host.frame; drop.autoresizingMask = [.width, .height]
-      drop.addSubview(host)
-      pn.contentView = drop
-      panel = pn
-    }
+    makePanel(origin)
     panel?.setFrameOrigin(origin)
     panel?.alphaValue = 0
     panel?.orderFrontRegardless()
@@ -120,13 +107,40 @@ import SwiftUI
     log.info("pocket shown")
   }
 
-  /// The drag ended: an empty Pocket goes away (the user dropped somewhere else).
-  func dragEnded() { if model.files.isEmpty { close() } }
+  @discardableResult func makePanel(_ origin: CGPoint) -> NSPanel {
+    if panel == nil {
+      // Takes clicks and Esc without activating the app (KeyPanel); no window drag by background, so a click or a file
+      // dragged out of the Pocket is never taken for a window move.
+      let pn = KeyPanel(contentRect: CGRect(origin: origin, size: Self.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+      pn.level = .popUpMenu; pn.isFloatingPanel = true; pn.backgroundColor = .clear; pn.isOpaque = false; pn.hasShadow = true
+      pn.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+      pn.isReleasedWhenClosed = false; pn.appearance = NSAppearance(named: .darkAqua)
+      pn.onEscape = { [weak self] in self?.close() }
+      let drop = PocketDropView(model: model) { [weak self] urls in self?.add(urls) }
+      let host = ContentHost(rootView: PocketView(model: model, close: { [weak self] in self?.close() },
+                                                    keep: { [weak self] in self?.keep() }, airdrop: { [weak self] in self?.airdrop() },
+                                                    convert: { [weak self] f in self?.convert(f) }))
+      host.frame = CGRect(origin: .zero, size: Self.size); host.autoresizingMask = [.width, .height]
+      drop.frame = host.frame; drop.autoresizingMask = [.width, .height]
+      drop.addSubview(host)
+      pn.contentView = drop
+      panel = pn
+    }
+    return panel!
+  }
+
+  /// The drag ended: an empty Pocket goes away (the user dropped somewhere else). Not while the drag is over it: the
+  /// button comes up before the drop arrives, and closing then lost the drop.
+  func dragEnded() { if model.files.isEmpty && !model.targeted { close() } }
 
   func add(_ urls: [URL]) { model.files += urls.filter { !model.files.contains($0) }; model.status = nil }
-  func close() { panel?.orderOut(nil); model.files = []; model.status = nil }
+  func close() { panel?.orderOut(nil); model.files = []; model.status = nil; model.busy = false }
+  /// Out of the way while a system panel (folder access) is up; the files stay.
+  func hide() { panel?.orderOut(nil) }
+  func reshow() { if !model.files.isEmpty { panel?.orderFrontRegardless() } }
   private func keep() { actions.keep(model.files); close() }
-  private func airdrop() { actions.airdrop(model.files) }
+  /// The AirDrop picker opens where the Pocket floats (pop-up level): the Pocket hands the files over and closes.
+  private func airdrop() { let f = model.files; close(); actions.airdrop(f) }
   private func convert(_ f: ConvertFormat) { actions.convert(model.files.filter(ConvertFormat.canConvert), f) }
 }
 
@@ -205,6 +219,7 @@ struct PocketView: View {
             .disabled(!model.files.contains(where: ConvertFormat.canConvert))
           }
         }
+        .disabled(model.busy).opacity(model.busy ? 0.5 : 1)
       }
     }
     .padding(12)

@@ -89,8 +89,9 @@ struct Scene {
     }
   }
 
-  static func build(_ theme: ThemeChoice, shape s: ShapeSize, menuBar: CGFloat, art: Art, statusLeft: CGFloat? = nil) -> Scene {
-    var b = Builder(s: s, menuBar: menuBar, art: art)
+  /// `notch`: the island sits on a hardware notch (pieces beside it keep clear of the camera housing).
+  static func build(_ theme: ThemeChoice, shape s: ShapeSize, menuBar: CGFloat, art: Art, statusLeft: CGFloat? = nil, notch: Bool = true) -> Scene {
+    var b = Builder(s: s, menuBar: menuBar, art: art, notch: notch)
     switch theme {
     case .everyday(.glow): b.aurora()
     case .everyday(.clean): b.graphite()
@@ -129,9 +130,9 @@ extension Builder {
 }
 
 @MainActor struct Builder {
-  let s: ShapeSize, menuBar: CGFloat, art: Art
+  let s: ShapeSize, menuBar: CGFloat, art: Art, notch: Bool
   var scene = Scene()
-  init(s: ShapeSize, menuBar: CGFloat, art: Art) { self.s = s; self.menuBar = menuBar; self.art = art }
+  init(s: ShapeSize, menuBar: CGFloat, art: Art, notch: Bool = true) { self.s = s; self.menuBar = menuBar; self.art = art; self.notch = notch }
 
   var half: CGFloat { DecorGeometry.halfWidth(s) }
   func edge(_ x: CGFloat) -> CGFloat? { DecorGeometry.edgeY(s, x) }
@@ -336,7 +337,7 @@ extension Builder {
 
   /// The Santa hat on the island's top-left corner (over the menu bar beside the closed notch, as designed; click-through).
   mutating func hat() {
-    let hs = HatSpot.scale, p = HatSpot.point(s)
+    let hs = HatSpot.scale, p = HatSpot.point(s, notch: notch)
     sprite(art.hat, p.x, p.y, sc: hs, group: .hat, overMenuBar: true)
     let tx = p.x + (6.5 - 40) * hs, ty = 30 * hs
     sprite(art.pom, tx, ty + 3, sc: 0.95, motion: .swing(1.6), pivot: CGPoint(x: tx + 3, y: ty - 4), group: .hat, overMenuBar: true)
@@ -509,7 +510,7 @@ extension Builder {
     for (i, (x, y, _)) in fairy.enumerated() where i % 2 == 0 { light(Art.col["candle"]!, x, y, 10, delay: Double(Rand.hash(CGFloat(i) + 3)) * 1.6) }
     hat()
     // Santa's sleigh, parked right beside the island (in the menu bar only when the measured gap fits)
-    let spot = SleighPark.spot(s, menuBar: menuBar, statusLeft: statusLeft), park = spot.point, k = SleighPark.scale
+    let spot = SleighPark.spot(s, menuBar: menuBar, statusLeft: statusLeft, notch: notch), park = spot.point, k = SleighPark.scale
     scene.sleighPark = park; scene.flight = .loop
     sprite(art.cloud, park.x + 31 * k, park.y + 0.5, sc: 1.05, sh: 1, back: true, motion: .cloud, group: .park)
     let team = Scenes.team(art, fly: false, santa: true, arm: false), arm = art.santaArm

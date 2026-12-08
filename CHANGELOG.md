@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.0]
+
+- Pocket: Convert no longer freezes the app (the folder permission is asked once, without blocking, and images convert
+  in the background); Esc closes the Pocket; AirDrop opens above it; Keep says so when a file can't be kept.
+- Camera (Mirror): asks for camera access when it needs to, checks access each time the island opens, and retries the
+  camera if it didn't start.
+- Up to five widgets on the open island; a more compact Music card.
+- Calculator widget: basic operations, keyboard input while the pointer is on the island, copy the result.
+- Notes: the first click puts the cursor in the note, and the island gives the keyboard back as soon as the pointer
+  leaves, the island closes or you switch apps.
+- Timer: your own start buttons (Settings › Calendar & Timer) and a choice of end sound, or none.
+- Gestures: song swipes Natural or Reversed.
+
 ## [1.0.0] – first public release
 
 - The island: opens from the notch on hover, click or a two-finger swipe; a pill on screens without a notch.

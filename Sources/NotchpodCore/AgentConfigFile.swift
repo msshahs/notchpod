@@ -9,7 +9,7 @@ import Foundation
 public enum AgentConfigFile {
   public enum Result: Equatable { case unchanged, written(backup: String?), failed(AgentSetup.Failure?) }
 
-  public static let keepBackups = 3
+  public static let keepBackups = 1
   static let backupTag = ".notchpod-backup-"
 
   /// `settings.json.notchpod-backup-2026-11-29-225047`.

@@ -677,6 +677,7 @@ let log = Logger(subsystem: "app.notchpod", category: "app")
   }
 
   private func islandOpened() {
+    model.cameraAccess = MirrorCamera.access   // a status read: an answer changed in System Settings shows at once
     power.read("open")          // battery % read once on open, never on a timer
     accessories.refresh()
     clipboard.check()
@@ -686,9 +687,9 @@ let log = Logger(subsystem: "app.notchpod", category: "app")
   }
 
   private func skip(_ s: Swipe) {
-    guard model.player != nil else { return }
-    music.send(s == .left ? .previous : .next)
-    wing(.nowPlaying, Wing(symbol: s == .left ? "backward.fill" : "forward.fill", label: s == .left ? "Previous" : "Next",
+    guard model.player != nil, let next = prefs.swipeSongs.next(s) else { return }
+    music.send(next ? .next : .previous)
+    wing(.nowPlaying, Wing(symbol: next ? "forward.fill" : "backward.fill", label: next ? "Next" : "Previous",
                            value: model.player?.rawValue ?? "", seconds: 1, kind: .music))
   }
 
@@ -728,8 +729,9 @@ let log = Logger(subsystem: "app.notchpod", category: "app")
   }
 
   private func keep(_ urls: [URL]) {
-    shelf.add(urls)
-    show(Wing(symbol: "tray.and.arrow.down.fill", label: "Shelf", value: urls.count == 1 ? "1 file" : "\(urls.count) files", tint: .green, seconds: 1.4, kind: .shelf))
+    let n = shelf.add(urls)
+    show(n == 0 ? Wing(symbol: "exclamationmark.triangle.fill", label: "Shelf", value: "Couldn't keep", tint: .orange, seconds: 2.5, kind: .shelf)
+      : Wing(symbol: "tray.and.arrow.down.fill", label: "Shelf", value: n == 1 ? "1 file" : "\(n) files", tint: .green, seconds: 1.4, kind: .shelf))
   }
 
   private func airdrop(_ urls: [URL]) {
@@ -741,24 +743,41 @@ let log = Logger(subsystem: "app.notchpod", category: "app")
   }
 
   /// Converts images to `f`, saving each copy beside its original (same base name). Needs write access to the folder:
-  /// a folder the user allowed once (NSOpenPanel), like Daisywheel. Asks only if no grant covers it.
+  /// a folder the user allowed once (NSOpenPanel), like Daisywheel. Asks once per Convert, never modally, with the
+  /// Pocket and island out of the way; the conversion itself runs off the main thread.
   private func convert(_ urls: [URL], _ f: ConvertFormat) {
     let images = urls.filter(ConvertFormat.canConvert)
-    guard !images.isEmpty else { return }
-    var done: [URL] = [], failed = 0
-    for u in images {
-      let dir = u.deletingLastPathComponent()
-      if grants.covering(dir) == nil {
-        islands.forEach { $0.forceClose() }
-        guard grants.ask(for: dir) else { failed += 1; continue }
-      }
-      do { done.append(try Converter.convert(u, to: f)) } catch { failed += 1; log.error("convert failed: \(String(describing: error), privacy: .public)") }
+    guard !images.isEmpty, !pocket.model.busy else { return }
+    guard let folder = images.map({ $0.deletingLastPathComponent() }).first(where: { grants.covering($0) == nil }) else { convertAllowed(images, f); return }
+    // Nothing waits on the answer (if macOS never shows the panel, the app stays usable; a new shake brings the Pocket back).
+    islands.forEach { $0.forceClose() }
+    pocket.hide()
+    grants.ask(for: folder) { [weak self] _ in
+      guard let self else { return }
+      self.pocket.reshow()
+      self.convertAllowed(images, f)   // images in folders still not allowed count as failed
     }
-    pocket.model.status = done.isEmpty ? "Couldn't convert" : "Saved \(done.count) as \(f.title) next to the original\(done.count == 1 ? "" : "s")"
-    if !done.isEmpty { shelf.add(done) }
-    show(done.isEmpty
-      ? Wing(symbol: "exclamationmark.triangle.fill", label: "Convert", value: "Failed", tint: .orange, seconds: 2.5, kind: .shelf)
-      : Wing(symbol: "checkmark.circle.fill", label: "\(f.title) · \(done.count)", value: failed > 0 ? "\(failed) failed" : "Saved", tint: .green, seconds: 2.5, kind: .shelf))
+  }
+
+  private func convertAllowed(_ images: [URL], _ f: ConvertFormat) {
+    let allowed = images.filter { grants.covering($0.deletingLastPathComponent()) != nil }
+    pocket.model.busy = true
+    pocket.model.status = allowed.isEmpty ? nil : "Converting…"
+    Task { [weak self] in
+      let done = await Task.detached(priority: .userInitiated) {
+        allowed.compactMap { u -> URL? in
+          do { return try Converter.convert(u, to: f) } catch { log.error("convert failed: \(String(describing: error), privacy: .public)"); return nil }
+        }
+      }.value
+      guard let self else { return }
+      let failed = images.count - done.count
+      self.pocket.model.busy = false
+      self.pocket.model.status = done.isEmpty ? "Couldn't convert" : "Saved \(done.count) as \(f.title) next to the original\(done.count == 1 ? "" : "s")"
+      if !done.isEmpty { self.shelf.add(done) }
+      self.show(done.isEmpty
+        ? Wing(symbol: "exclamationmark.triangle.fill", label: "Convert", value: "Failed", tint: .orange, seconds: 2.5, kind: .shelf)
+        : Wing(symbol: "checkmark.circle.fill", label: "\(f.title) · \(done.count)", value: failed > 0 ? "\(failed) failed" : "Saved", tint: .green, seconds: 2.5, kind: .shelf))
+    }
   }
 
   func removeGrants() { grants.removeAll() }
@@ -800,7 +819,7 @@ let log = Logger(subsystem: "app.notchpod", category: "app")
   }
 
   private func timerFinished() {
-    NSSound(named: "Glass")?.play()
+    if prefs.timerSound { TimerSound.play(prefs.timerSoundName) }
     show(Wing(symbol: Scenes.doneSymbol(prefs.theme) ?? "timer", label: "Timer", value: "Done", tint: .green, seconds: 4, kind: .timerDone))
     timerChanged()
     // "Done" stays beside the notch for a moment, then the notch goes back to rest.
@@ -832,6 +851,10 @@ let log = Logger(subsystem: "app.notchpod", category: "app")
     a.recognize = { [weak self] in self?.recognize() }
     a.stopwatchToggle = { [weak self] in self?.model.stopwatch.toggle(now: Date()); self?.tickIfNeeded() }
     a.stopwatchReset = { [weak self] in self?.model.stopwatch.reset(); self?.tickIfNeeded() }
+    a.copyText = { [weak self] t in
+      NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string)
+      self?.show(Wing(symbol: "doc.on.doc.fill", label: "Copied", value: String(t.prefix(12)), seconds: 1.2, kind: .clipboard))
+    }
     a.shelfRemove = { [weak self] f in self?.shelf.remove(f.url.path) }
     a.shelfClear = { [weak self] in self?.shelf.clear() }
     a.shelfAirDrop = { [weak self] u in self?.airdrop(u) }

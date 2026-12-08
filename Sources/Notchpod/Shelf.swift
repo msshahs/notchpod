@@ -31,7 +31,8 @@ import UniformTypeIdentifiers
     publish()
   }
 
-  func add(_ urls: [URL]) {
+  /// Returns how many files it could keep (a file it can't bookmark is left out).
+  @discardableResult func add(_ urls: [URL]) -> Int {
     var added: [String] = []
     for u in urls {
       // The drop's sandbox extension lets us bookmark the file; without it we can't keep it across launches.
@@ -42,6 +43,7 @@ import UniformTypeIdentifiers
     }
     for p in list.add(added) { drop(p) }
     publish()
+    return added.count
   }
 
   func remove(_ path: String) { list.remove(path); drop(path); publish() }
@@ -80,18 +82,25 @@ import UniformTypeIdentifiers
 
   func covering(_ folder: URL) -> URL? { grantCovering(folder, in: folders) }
 
-  /// Asks for `folder` (or a parent) with an open panel. Returns false if the user cancels.
-  func ask(for folder: URL) -> Bool {
+  /// Asks for `folder` (or a parent) with an open panel, without blocking: `done(true)` once it is covered. Never
+  /// `runModal`: when macOS can't show the panel (its service refuses a process whose app was replaced on disk), a
+  /// modal waited 10 s per try with the whole app frozen.
+  func ask(for folder: URL, done: @escaping @MainActor (Bool) -> Void) {
     let open = NSOpenPanel()
     open.directoryURL = folder
     open.canChooseDirectories = true; open.canChooseFiles = false; open.allowsMultipleSelection = false
     open.prompt = "Allow"
     open.message = "Allow Notchpod to save converted copies in this folder (or choose your Home folder to allow all of them). Originals are never changed."
     NSApp.activate()
-    guard open.runModal() == .OK, let url = open.url, let data = try? url.bookmarkData(options: [.withSecurityScope]) else { return false }
-    UserDefaults.standard.set((UserDefaults.standard.array(forKey: key) as? [Data] ?? []) + [data], forKey: key)
-    load()
-    return covering(folder) != nil
+    open.begin { r in
+      MainActor.assumeIsolated {
+        if r == .OK, let url = open.url, let data = try? url.bookmarkData(options: [.withSecurityScope]) {
+          UserDefaults.standard.set((UserDefaults.standard.array(forKey: self.key) as? [Data] ?? []) + [data], forKey: self.key)
+          self.load()
+        }
+        done(self.covering(folder) != nil)
+      }
+    }
   }
 
   func removeAll() { UserDefaults.standard.removeObject(forKey: key); load() }

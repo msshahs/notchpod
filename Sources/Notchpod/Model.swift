@@ -56,6 +56,7 @@ import Observation
   var capture = CaptureState.idle   // another app using the microphone or a camera
   var hotspot = false               // the Mac's internet comes through a metered link (an iPhone hotspot)
   var stopwatch = Stopwatch()
+  var calc = Calculator()   // the calculator card keeps its line while the island is closed
   var timerMode = TimerMode.timer   // the Timer card shows the countdown or the stopwatch
   enum TimerMode { case timer, stopwatch }
 

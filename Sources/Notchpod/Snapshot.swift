@@ -70,12 +70,17 @@ extension Snapshot {
   /// page loops as MP4 into `dir/tour-loops`; `--icon` writes the icon set. ONLY=prefix renders a subset.
   @MainActor static func run(to dir: URL) {
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    if CommandLine.arguments.contains("--buttons") { ButtonAudit.run(); return }
+    if CommandLine.arguments.contains("--idle") { ButtonAudit.idle(); return }
     if CommandLine.arguments.contains("--icon") { icon(to: dir); return }
     if CommandLine.arguments.contains("--memory") { memory(); return }
     if CommandLine.arguments.contains("--loops") { loops(to: dir.appendingPathComponent("tour-loops")); return }
     if CommandLine.arguments.contains("--themes") { themes(to: dir); return }
     if CommandLine.arguments.contains("--sleigh") { sleigh(to: dir); return }
+    if CommandLine.arguments.contains("--themefit") { themeFit(to: dir); return }
     if CommandLine.arguments.contains("--appstore") { appStore(to: dir); return }
+    if CommandLine.arguments.contains("--web") { web(to: dir); return }
+    if CommandLine.arguments.contains("--webloops") { webLoops(to: dir); return }
     let only = ProcessInfo.processInfo.environment["ONLY"]
     let app = AppDelegate()
     app.model = DemoData.model
@@ -120,12 +125,20 @@ extension Snapshot {
       m.timer = CountdownTimer()
       let layouts: [(String, [WidgetKind])] = [("standard", [.music, .shelf, .calendar]), ("all4", [.music, .shelf, .calendar, .timer]),
                                                ("clipboard-timer", [.clipboard, .timer]), ("music", [.music]), ("calendar-timer", [.calendar, .timer]),
-                                               ("calendar", [.calendar]), ("music-calendar", [.music, .calendar])]
+                                               ("calendar", [.calendar]), ("music-calendar", [.music, .calendar]),
+                                               ("five", [.music, .shelf, .calendar, .timer, .calculator]), ("calculator", [.calculator])]
       Prefs.shared.clipboardOn = true
+      m.calc = Calculator(); for ch in "12*3+4=" { if let k = Calculator.key(for: ch) { m.calc.press(k) } }
       for (name, w) in layouts {
         let l = stageLayout(w)
         shot("island-4-open-\(name)", shotSize(l), Shot(layout: l, state: .open) { OpenView(model: demoIsland(l), app: m, actions: Actions(), widgets: w, size: .standard) })
       }
+      // The user's own timer presets (Settings › Calendar & Timer) beside the calculator mid-sum.
+      Prefs.shared.timerPresets = [2, 15, 45, 90]
+      m.calc = Calculator(); for ch in "0.1+0.2" { if let k = Calculator.key(for: ch) { m.calc.press(k) } }
+      let calcTimer = stageLayout([.calculator, .timer])
+      shot("island-4-open-calculator-timer-presets", shotSize(calcTimer), Shot(layout: calcTimer, state: .open) { OpenView(model: demoIsland(calcTimer), app: m, actions: Actions(), widgets: [.calculator, .timer], size: .standard) })
+      Prefs.shared.timerPresets = TimerPresets.defaults; m.calc = Calculator()
       // Every widget set (31), dark only: checked for overlaps/truncation (order is covered by the geometry test).
       if !dark {
         let sub = dir.appendingPathComponent("layouts"); try? FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
@@ -359,12 +372,12 @@ extension Snapshot {
     }
   }
 
-  @MainActor static func writeMP4(url: URL, width: Int, height: Int, count: Int, fps: Int32, frame: (Int) -> CGImage?) {
+  @MainActor static func writeMP4(url: URL, width: Int, height: Int, count: Int, fps: Int32, bitrate: Int = 5_000_000, frame: (Int) -> CGImage?) {
     try? FileManager.default.removeItem(at: url)
     guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return }
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
       AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-      AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 5_000_000]])
+      AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitrate]])
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
       kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: width,
       kCVPixelBufferHeightKey as String: height])

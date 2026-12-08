@@ -39,6 +39,15 @@ final class NotchPanel: NSPanel {
   var allowKey = false
   override var canBecomeKey: Bool { allowKey }   // only while open, so buttons and search work without activating us
   override var canBecomeMain: Bool { false }
+  /// Keys no view took (no text field has the keyboard): true = handled (the calculator card).
+  var onKey: (NSEvent) -> Bool = { _ in false }
+  override func keyDown(with e: NSEvent) { if !onKey(e) { super.keyDown(with: e) } }
+  /// A click on the open island makes it key first, so that same click reaches the view: a text view doesn't take the
+  /// first mouse, so the click into a note only made the panel key and the cursor (and the first typing) went nowhere.
+  override func sendEvent(_ e: NSEvent) {
+    if e.type == .leftMouseDown, allowKey, !isKeyWindow { makeKey() }
+    super.sendEvent(e)
+  }
 
   init(frame: CGRect, fullScreenSpaces: Bool) {
     super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -95,7 +104,7 @@ final class IslandRootView: NSView {
   var onSettled: (IslandState) -> Void = { _ in }
   enum DragEvent { case entered, moved(AppModel.DropTarget), exited, dropped([URL], AppModel.DropTarget) }
   private var area: NSTrackingArea?
-  private var inside = false
+  private(set) var inside = false
 
   /// `live`: this island shows live activities at rest (Settings › Displays › Show); only then does it need the bubble.
   init(model: IslandModel, app: AppModel, actions: Actions, live: Bool = true) {
@@ -448,6 +457,7 @@ final class ContentHost<V: View>: NSHostingView<V> {
   var onDrop: ([URL], AppModel.DropTarget) -> Void = { _, _ in }
   var onMenu: (NSEvent, NSView) -> Void = { _, _ in }
   private let app: AppModel
+  private let actions: Actions
   private var delay: Task<Void, Never>?
   private var wingTask: Task<Void, Never>?
   private var swipe = SwipeRecognizer()
@@ -464,7 +474,7 @@ final class ContentHost<V: View>: NSHostingView<V> {
   let mode: DisplayMode
 
   init(layout: IslandLayout, mode: DisplayMode = .show, app: AppModel, actions: Actions) {
-    self.app = app; self.mode = mode
+    self.app = app; self.actions = actions; self.mode = mode
     model = IslandModel(layout: layout)
     hover = HoverMachine(openOnHover: Prefs.shared.openOn == .hover)
     panel = NotchPanel(frame: layout.panelFrame, fullScreenSpaces: Prefs.shared.quietFullScreen)   // fixed for the panel's life: never resized while animating
@@ -473,6 +483,10 @@ final class ContentHost<V: View>: NSHostingView<V> {
     root.onHover = { [weak self] inside in self?.send(inside ? .enter : .exit) }
     root.onScroll = { [weak self] e in self?.scroll(e) }
     root.onTap = { [weak self] in self?.send(.click) }
+    panel.onKey = { [weak self] e in
+      guard let self, self.model.displayed == .open, self.hasCalculator else { return false }
+      return Self.calculatorKey(e, app: app, actions: actions, panel: self.panel)
+    }
     root.onMenu = { [weak self] e in guard let self else { return }; self.onMenu(e, self.root) }
     root.onDrag = { [weak self] e in self?.drag(e) ?? false }
     root.onSettled = { [weak self] t in   // an interrupted morph's completion (another target) changes nothing
@@ -484,16 +498,18 @@ final class ContentHost<V: View>: NSHostingView<V> {
     root.hotSize = hotSize(for: .closed)
     panel.orderFrontRegardless()
     setTheme(Prefs.shared.theme)
-    resignObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { if let self, self.heldForTyping { self.heldForTyping = false; self.send(.exit) } }
+    // Another app comes forward (a click on it, ⌘Tab): the keyboard goes with it at once.
+    activateObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+      let other = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier != getpid()
+      MainActor.assumeIsolated { if other { self?.giveUpKeys() } }
     }
   }
-  private var resignObserver: NSObjectProtocol?
+  private var activateObserver: NSObjectProtocol?
 
   func tearDown() {
     decor?.close(); decor = nil
     delay?.cancel(); wingTask?.cancel(); panel.orderOut(nil); panel.close()
-    if let o = resignObserver { NotificationCenter.default.removeObserver(o) }
+    if let o = activateObserver { NSWorkspace.shared.notificationCenter.removeObserver(o) }
   }
 
   var status: SelfHeal.PanelStatus { .init(displayID: model.layout.screen.id, frame: panel.frame, isVisible: panel.isVisible) }
@@ -538,15 +554,32 @@ final class ContentHost<V: View>: NSHostingView<V> {
     NSAnimationContext.runAnimationGroup { $0.duration = a < 1 ? 0.25 : 0; root.animator().alphaValue = a }
   }
 
-  /// Typing a note: leaving with the pointer doesn't close the island; clicking elsewhere (the panel stops being key) does.
-  private var heldForTyping = false
-  private var typing: Bool { panel.isKeyWindow && panel.firstResponder is NSTextView }
+  private var hasCalculator: Bool { WidgetLayout(Prefs.shared.layout.widgets).widgets.contains(.calculator) }
+
+  /// Typing into the calculator card (while open, with one in the layout): never over a text field, so a note being
+  /// typed keeps its keys. Also used by the offscreen key audit.
+  static func calculatorKey(_ e: NSEvent, app: AppModel, actions: Actions, panel: NSWindow) -> Bool {
+    guard !(panel.firstResponder is NSTextView), e.modifierFlags.isDisjoint(with: [.control, .option]),
+          let t = app.calc.typed(e.characters ?? "", command: e.modifierFlags.contains(.command)) else { return false }
+    switch t {
+    case .key(let k): app.calc.press(k)
+    case .copy: if let s = app.calc.copyText { actions.copyText(s) }
+    }
+    return true
+  }
+
+  /// The island holds the keyboard only while the pointer is on it and it is open: leaving, closing or another app
+  /// coming forward gives it back to the front app at once. A note keeps its text, not the cursor.
+  func giveUpKeys() {
+    guard panel.isKeyWindow else { return }
+    panel.makeFirstResponder(nil)
+    panel.resignKey()
+  }
 
   // Hover / click / swipe -> HoverMachine -> one optional delay.
   func send(_ e: HoverMachine.Event) {
     if e == .enter, decor != nil { onNear() }
-    if e == .exit && hover.state == .open && typing { heldForTyping = true; return }
-    if e == .enter { heldForTyping = false }
+    if e == .exit { giveUpKeys() }
     if e == .enter && quiet && !Prefs.shared.fullScreenHover { return }   // Settings › Full Screen: click still opens
     let before = hover.state
     let d = hover.handle(e)
@@ -573,7 +606,7 @@ final class ContentHost<V: View>: NSHostingView<V> {
   }
   #endif
 
-  func forceClose() { heldForTyping = false; hover.reset(); delay?.cancel(); wingTask?.cancel(); model.wing = nil; render() }
+  func forceClose() { hover.reset(); delay?.cancel(); wingTask?.cancel(); model.wing = nil; render() }
   func open() { send(.click) }
 
   func show(_ w: Wing) {
@@ -676,7 +709,10 @@ final class ContentHost<V: View>: NSHostingView<V> {
   func render() {
     let target = displayedState(hover: hover.state, wingActive: model.wing != nil, compactActive: model.compact != nil)
     panel.allowKey = target == .open
-    if target != .open, panel.isKeyWindow { panel.resignKey() }
+    if target != .open { giveUpKeys() }
+    // Open with the pointer on it and a calculator card: the keyboard comes here (no activation, the front app stays
+    // front) until the island closes. A click on the panel does the same. Never while closed.
+    if target == .open, root.inside, hasCalculator, !panel.isKeyWindow { panel.makeFirstResponder(nil); panel.makeKey() }
     let from = model.displayed, side = model.side(for: target), key = contentKey(target)
     let pill: Set<IslandState> = [.compact, .compactPeek, .wing]
     let swap = pill.contains(from) && pill.contains(target) && key != nil && shownKey != nil && key != shownKey

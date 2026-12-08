@@ -13,7 +13,8 @@ opens with your music, a file shelf, your calendar and a timer. Move away and it
 
 ## Features
 
-- **Widgets:** Music, Shelf, Calendar, Timer and Clipboard history. Pick up to four and their order.
+- **Widgets:** Music, Shelf, Calendar, Timer (with your own presets), Calculator and Clipboard history. Pick up to five
+  and their order.
 - **Live activities** beside the notch: artwork and bars while music plays, a running timer, or your next event.
 - **Pop-ups** for volume, charging and battery, Bluetooth devices, Focus and song changes.
 - **Shelf and Pocket:** drop files on the notch to keep them, AirDrop them or convert images. Shake while dragging

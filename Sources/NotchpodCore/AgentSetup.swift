@@ -23,6 +23,30 @@ public enum AgentSetup {
   /// Shell-quoted, as the hook command runs through a shell.
   static func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
+  /// The one command form we write: guarded, so a deleted or moved app makes the hook a silent no-op (exit 0) instead of
+  /// failing every tool call in the agent.
+  public static func command(helper: String, _ args: String) -> String {
+    let q = quoted(helper)
+    return "if [ -x \(q) ]; then \(q) \(args); fi"
+  }
+
+  /// `sh -n`: the command parses. One we can't check counts as bad, so nothing is written.
+  static func parses(_ c: String) -> Bool {
+    let p = Process()   // energy-ok: one short `sh -n` per distinct hook command, only when a config file is about to be written
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = ["-n", "-c", c]
+    p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return false }
+    p.waitUntilExit()
+    return p.terminationReason == .exit && p.terminationStatus == 0
+  }
+
+  /// Last check before any settings.json text leaves here: strict JSON and every command of ours parses as shell.
+  static func checked(_ text: String) throws(Failure) -> String {
+    guard JSONValue.parse(text) != nil, Set(claudeCommands(text)).allSatisfy(parses) else { throw .invalid }
+    return text
+  }
+
   // MARK: Claude Code
 
   /// SubagentStart / SubagentStop (added in 1.1): sub-agents, so a turn that ends while helpers work isn't "done".
@@ -30,7 +54,7 @@ public enum AgentSetup {
                                     "Notification", "SubagentStart", "SubagentStop", "Stop", "StopFailure", "SessionEnd"]
   /// A PermissionRequest waits up to 120 s for Approve / Deny; every other hook returns at once.
   static func timeout(_ event: String) -> Int { event == "PermissionRequest" ? 130 : 5 }
-  static func claudeGroup(_ event: String, helper: String) -> JSONValue { claudeGroup(event, command: quoted(helper) + " claude") }
+  static func claudeGroup(_ event: String, helper: String) -> JSONValue { claudeGroup(event, command: command(helper: helper, "claude")) }
   static func claudeGroup(_ event: String, command: String) -> JSONValue {
     .object([("hooks", .array([.object([("type", .string("command")), ("command", .string(command)),
                                         ("timeout", .raw(String(timeout(event))))])]))])
@@ -51,7 +75,7 @@ public enum AgentSetup {
       hooks.set(e, .array(groups))
     }
     root.set("hooks", .object(hooks))
-    return JSONValue.object(root).text(newline: text.map { $0.hasSuffix("\n") || $0.allSatisfy(\.isWhitespace) } ?? true)
+    return try checked(JSONValue.object(root).text(newline: text.map { $0.hasSuffix("\n") || $0.allSatisfy(\.isWhitespace) } ?? true))
   }
 
   /// settings.json without our hooks; everything else as it was. Returns the text unchanged if there were none.
@@ -64,8 +88,9 @@ public enum AgentSetup {
     return (JSONValue.object(root).text(newline: text.hasSuffix("\n")), s.removed)
   }
 
-  /// Points our hooks at `helper` (the app moved) and adds the events a newer Notchpod needs, with the same command
-  /// (`--private` kept). Never adds anything when none of ours is there. `nil` when there is nothing to update.
+  /// Rewrites each hook of ours to the canonical guarded command for `helper` (the app moved, an older or damaged form)
+  /// and adds the events a newer Notchpod needs (`--private` kept). Never adds anything when none of ours is there.
+  /// `nil` when there is nothing to update or the result fails the check.
   public static func claudeRefresh(_ text: String, helper: String) -> String? {
     guard let r = try? claudeRoot(text) else { return nil }
     var (root, hooks) = r, changed = false
@@ -89,7 +114,7 @@ public enum AgentSetup {
     }
     guard changed else { return nil }
     root.set("hooks", .object(hooks))
-    return JSONValue.object(root).text(newline: text.hasSuffix("\n"))
+    return try? checked(JSONValue.object(root).text(newline: text.hasSuffix("\n")))
   }
 
   /// Our hook commands found in settings.json (none = not connected).
@@ -99,12 +124,11 @@ public enum AgentSetup {
       .compactMap { $0.string("command") }.filter { $0.contains(marker) }
   }
 
-  /// `'<old path>' claude --private` → `'<helper>' claude --private`; nil if the command isn't ours.
+  /// Any command of ours (plain, guarded, moved or damaged) → the whole canonical command for `helper`; nil if not ours.
+  /// Never splices the old text: 1.1.0 did, and turned the guarded form into broken shell.
   static func refreshed(command c: String, helper: String) -> String? {
-    guard let r = c.range(of: marker) else { return nil }
-    var rest = c[r.upperBound...]
-    if c.hasPrefix("'") && rest.hasPrefix("'") { rest = rest.dropFirst() }
-    return quoted(helper) + rest
+    guard c.contains(marker) else { return nil }
+    return command(helper: helper, c.contains("--private") ? "claude --private" : "claude")
   }
 
   private static func claudeRoot(_ text: String?) throws(Failure) -> (JSONObject, JSONObject) {
@@ -141,6 +165,8 @@ public enum AgentSetup {
 
   public static func codexNotify(helper: String) -> [String] { [helper, "codex"] }
   public static func codexNotifyLine(helper: String) -> String { "notify = " + TOMLNotify.array(codexNotify(helper: helper)) }
+  /// The `command = …` line of a Codex hook in the paste-it-yourself snippet: the same guarded form.
+  public static func codexHookCommand(helper: String) -> String { "command = " + TOMLNotify.basic(command(helper: helper, "codex")) }
 
   /// config.toml with `notify` pointing at our helper. An existing notify of another program throws `.notifyTaken`,
   /// unless `chain` keeps both (ours first, then theirs).

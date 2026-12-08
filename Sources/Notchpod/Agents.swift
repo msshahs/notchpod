@@ -155,7 +155,7 @@ import SwiftUI
     case .claude: return AgentSetup.claudeSnippet(helper: helperPath)
     case .codex:
       let hooks = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd"].map {
-        "[[hooks.\($0)]]\n[[hooks.\($0).hooks]]\ntype = \"command\"\ncommand = \"\(cmd) codex\"\ntimeout = 5"
+        "[[hooks.\($0)]]\n[[hooks.\($0).hooks]]\ntype = \"command\"\n\(AgentSetup.codexHookCommand(helper: helperPath))\ntimeout = 5"
       }
       return AgentSetup.codexNotifyLine(helper: helperPath) + "\n\n# Optional, step by step (Codex hooks, if your Codex has them):\n[features]\nhooks = true\n\n" + hooks.joined(separator: "\n\n")
     }

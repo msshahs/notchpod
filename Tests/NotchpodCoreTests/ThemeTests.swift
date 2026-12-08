@@ -217,3 +217,50 @@ import Testing
     #expect(r.phase(r.end) == (p + 0.05).rounded(.up))
   }
 }
+
+/// An external display without a notch (Show: the rest pill; Only on hover: nothing at rest), next to the 14-inch notch.
+@Suite struct PillDecorTests {
+  let notch = IslandLayout(screen: ScreenInfo(id: 1, frame: CGRect(x: 0, y: 0, width: 1512, height: 982), visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 949),
+                                              safeAreaTop: 32, auxLeftWidth: 663.5, auxRightWidth: 663.5, isBuiltin: true))
+  func pill(_ show: Bool = true) -> IslandLayout {
+    IslandLayout(screen: ScreenInfo(id: 4, frame: CGRect(x: -955, y: 982, width: 3440, height: 1440), visibleFrame: CGRect(x: -955, y: 982, width: 3440, height: 1410),
+                                    safeAreaTop: 0, auxLeftWidth: nil, auxRightWidth: nil, isBuiltin: false), config: IslandConfig(restPill: show))
+  }
+  /// The drawn side edge, read off the outline itself (black just inside, nothing just outside), at mid-height.
+  func visibleHalf(_ s: ShapeSize) -> CGFloat {
+    let p = islandPath(in: CGRect(x: -s.width / 2, y: 0, width: s.width, height: s.height), top: s.topRadius, bottom: s.bottomRadius)
+    let half = DecorGeometry.halfWidth(s), y = s.height / 2
+    #expect(p.contains(CGPoint(x: -half + 0.25, y: y)) && !p.contains(CGPoint(x: -half - 0.25, y: y)))
+    return half
+  }
+  @Test func hatAndSleighHugThePillButClearTheCameraHousing() {
+    for l in [pill(), pill(false), notch] {
+      for st in [IslandState.closed, .peek, .open, .wing] where l.shape(st).width > 0 {
+        let s = l.shape(st), half = visibleHalf(s)
+        let hat = DecorGroup.hat.anchor(s, menuBar: 30, notch: l.hasNotch), park = DecorGroup.park.anchor(s, menuBar: 30, notch: l.hasNotch)
+        if l.hasNotch {   // beside the hardware notch: the housing hides anything closer
+          #expect(-hat.x - half == 11 && park.x - half == 10)
+        } else {          // a drawn pill: the fur band's right edge touches the side edge; the sleigh's tail 4 pt off it
+          #expect(abs(hat.x + 4.5 * HatSpot.scale + half) < 0.001 && park.x - half == 4)
+        }
+      }
+    }
+  }
+  @Test func decorationsSitOnThePillsBottomEdge() {
+    let l = pill(), closed = l.shape(.closed)
+    #expect(l.pill && closed.height == 30 && closed.height == l.core.height)   // the 30 pt menu bar of the external display
+    #expect(DecorGroup.left.anchor(closed, menuBar: 30).y == 30 && DecorGroup.centre.anchor(closed, menuBar: 30).y == 30)
+    #expect(DecorGeometry.edgeY(closed, 0) == 30)
+    #expect(DecorGroup.hat.anchor(closed, menuBar: 30).y == 0)
+  }
+  @Test func restingShapesRepaintBeforeTheMorph() {
+    let l = pill(), closed = l.shape(.closed), open = l.shape(.open)
+    // Closing from open: the pill's pictures ride the collapse (open's pictures would clip at the centre line).
+    #expect(DecorRepaint.before(.closed, closed, built: open))
+    #expect(DecorRepaint.before(.open, open, built: closed))
+    #expect(DecorRepaint.before(.wing, l.wingShape(side: 120), built: closed))
+    #expect(!DecorRepaint.before(.peek, l.shape(.peek), built: closed))   // the swell rides the resting pictures
+    #expect(!DecorRepaint.before(.closed, closed, built: closed))
+    #expect(!DecorRepaint.before(.closed, pill(false).shape(.closed), built: open))   // Only on hover: nothing drawn at rest
+  }
+}

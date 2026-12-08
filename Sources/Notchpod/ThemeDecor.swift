@@ -117,14 +117,21 @@ enum ThemeBurst { case hover, open, event, interval(IntervalBurst.Kind) }
     arrive?.cancel()
     let from = shown
     shown = s; shownState = state
-    guard allowed, s.width > 0 else { return }
+    guard allowed else { return }
     let now = CACurrentMediaTime()
-    if needsBuild(s) {
+    if DecorRepaint.before(state, s, built: built) {
       CATransaction.flush()   // the island's own morph reaches the render server first; painting never delays it
+      if state != .peek, state != .compactPeek, theme == .christmas(.complete) { statusLeft = measureStatusLeft() }   // one read per rest
       rebuild(s)
       if let from, case .spring = motion { place(at: from) }   // start where the old shape was, then ride the spring
     }
     CATransaction.begin(); CATransaction.setDisableActions(true)
+    // Only on hover: the island draws nothing at rest, so its decorations fade out as it shrinks away.
+    let vis: Float = s.width > 0 ? 1 : 0
+    if root.opacity != vis {
+      let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = root.presentation()?.opacity ?? root.opacity; a.duration = 0.18
+      root.opacity = vis; root.add(a, forKey: "fade")
+    }
     for (g, pair) in groups {
       for l in [pair.back, pair.front] {
         var fromPos = l.presentation()?.position ?? l.position
@@ -162,6 +169,7 @@ enum ThemeBurst { case hover, open, event, interval(IntervalBurst.Kind) }
     }
     if theme == .christmas(.complete) { cloudFor(s) }
     CATransaction.commit()
+    applyAmbient()
     if state == .open, from.map({ $0.height < s.height }) ?? false { burst(.open) }
   }
 
@@ -172,7 +180,7 @@ enum ThemeBurst { case hover, open, event, interval(IntervalBurst.Kind) }
     if pendingEvent, state == .closed || state == .compact { pendingEvent = false; burst(.event) }
     // A live activity whose text changes (an agent's status, a song title) changes width by a few points each time:
     // the pictures already cover that (each half reaches past the centre), so only a real change of shape repaints.
-    guard state != .peek, state != .compactPeek, scene == nil || !Self.close(s, built) else { return }
+    guard state != .peek, state != .compactPeek, scene == nil || !DecorRepaint.close(s, built) else { return }
     arrive?.cancel()
     arrive = Task { [weak self] in
       try? await Task.sleep(for: .seconds(0.3))
@@ -188,16 +196,6 @@ enum ThemeBurst { case hover, open, event, interval(IntervalBurst.Kind) }
     guard now - lastEvent > 30 else { return }   // never back to back
     lastEvent = now; pendingEvent = true
     ripple()
-  }
-
-  static func close(_ a: ShapeSize, _ b: ShapeSize?) -> Bool {
-    guard let b else { return false }
-    return abs(a.width - b.width) <= 40 && abs(a.height - b.height) <= 2 && a.bottomRadius == b.bottomRadius
-  }
-
-  private func needsBuild(_ s: ShapeSize) -> Bool {
-    guard let b = built, scene != nil else { return true }
-    return s.width > b.width + 1.6 * DecorGroup.overlap || s.height > b.height + 60
   }
 
   private func fadeGroup(_ pair: (back: CALayer, front: CALayer), _ to: Float) {
@@ -220,7 +218,7 @@ enum ThemeBurst { case hover, open, event, interval(IntervalBurst.Kind) }
     let d = CGVector(dx: anchor(g, s).x - anchor(g, b).x, dy: anchor(g, s).y - anchor(g, b).y)
     return CGPoint(x: centre.x + d.dx, y: centre.y - d.dy)
   }
-  private func anchor(_ g: DecorGroup, _ s: ShapeSize) -> CGPoint { g.anchor(s, menuBar: menuBar, statusLeft: statusLeft) }
+  private func anchor(_ g: DecorGroup, _ s: ShapeSize) -> CGPoint { g.anchor(s, menuBar: menuBar, statusLeft: statusLeft, notch: layout.hasNotch) }
   private func place(at s: ShapeSize) {
     CATransaction.begin(); CATransaction.setDisableActions(true)
     for (g, pair) in groups { pair.back.position = position(g, s); pair.front.position = position(g, s) }
@@ -299,7 +297,7 @@ enum ThemeBurst { case hover, open, event, interval(IntervalBurst.Kind) }
     #endif
     CATransaction.begin(); CATransaction.setDisableActions(true)
     if theme == .christmas(.complete), statusLeft == nil { statusLeft = measureStatusLeft() }
-    let sc = Scenes.build(theme, shape: s, menuBar: menuBar, art: art, statusLeft: statusLeft)
+    let sc = Scenes.build(theme, shape: s, menuBar: menuBar, art: art, statusLeft: statusLeft, notch: layout.hasNotch)
     stopAmbient()
     scene = sc; built = s
     items = []; sweeps = []; glows = []; tinted = []; lenses = []; train = nil
@@ -503,7 +501,7 @@ enum ThemeBurst { case hover, open, event, interval(IntervalBurst.Kind) }
 
   /// May anything move by itself now? Reduce Motion, Low Power, Motion › Off, full screen or hidden: no.
   private var motionAllowed: Bool {
-    allowed && shown != nil && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    allowed && (shown?.width ?? 0) > 0 && !ProcessInfo.processInfo.isLowPowerModeEnabled
       && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && Prefs.shared.motion != .off
   }
 
@@ -884,7 +882,7 @@ enum ThemeBurst { case hover, open, event, interval(IntervalBurst.Kind) }
   }
 
   private func cloudFor(_ s: ShapeSize) {
-    let under = !SleighPark.spot(s, menuBar: menuBar, statusLeft: statusLeft).inMenuBar
+    let under = !SleighPark.spot(s, menuBar: menuBar, statusLeft: statusLeft, notch: layout.hasNotch).inMenuBar
     for i in items where i.piece.motion == .cloud && flight == nil {
       let to: Float = under ? 1 : 0
       guard i.layer.opacity != to else { continue }
@@ -928,7 +926,7 @@ enum ThemeBurst { case hover, open, event, interval(IntervalBurst.Kind) }
     team.bounds = CGRect(origin: .zero, size: r.size); team.anchorPoint = CGPoint(x: 2 / r.width, y: 4 / r.height)
     var duration = 3.6, pos: [NSValue] = [], rot: [Double] = [], sc: [Double] = [], drop: (tail: CGPoint, frame: Int)?
     if loop {
-      let under = !SleighPark.spot(s, menuBar: menuBar, statusLeft: statusLeft).inMenuBar
+      let under = !SleighPark.spot(s, menuBar: menuBar, statusLeft: statusLeft, notch: layout.hasNotch).inMenuBar
       let f = Self.swoop(s: s, park: park, under: under, present: Self.demoPresent ?? SleighFlight.dropsPresent())
       Self.demoPresent = nil
       duration = f.duration; pos = f.pos.map { NSValue(point: toWindow($0)) }; rot = f.rot; sc = f.sc; drop = f.drop.map { (f.pos[$0], $0) }

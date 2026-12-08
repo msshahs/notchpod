@@ -44,7 +44,9 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   [[ -z "$(git status --porcelain)" ]] || warn "git tree not clean"
   git describe --exact-match --tags HEAD 2>/dev/null | grep -x >/dev/null "v$VER" || warn "HEAD is not tagged v$VER"
 else
-  warn "not a git repo yet: building from a snapshot of the working folder"
+  # ALLOW_SNAPSHOT=1: no repo yet (the public repo is made from export-public.sh), so build from the working folder.
+  [[ "${ALLOW_SNAPSHOT:-0}" == 1 ]] && echo "note: not a git repo yet: building from a snapshot of the working folder (ALLOW_SNAPSHOT=1)" \
+    || warn "not a git repo yet: building from a snapshot of the working folder (set ALLOW_SNAPSHOT=1 to release anyway)"
 fi
 echo "$(xcodebuild -version | tr '\n' ' ') · $(swift --version 2>&1 | head -1)"
 
@@ -137,13 +139,20 @@ if [[ "${MAS:-0}" == 1 ]]; then
   else
     TEAM=${${MID##*\(}%\)}; MAPP=$OUT/appstore/$NAME.app
     cp -X $P "$MAPP/Contents/embedded.provisionprofile"
+    # App Store Connect rejects any file carrying com.apple.quarantine (error 91109; a profile downloaded in a browser
+    # has it): clear every extended attribute before signing (from Gridpod's appstore-probe.sh).
+    xattr -cr "$MAPP"
     cp Resources/$NAME.entitlements "$OUT/appstore/app.entitlements"
     /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $TEAM.app.notchpod.Notchpod" \
       -c "Add :com.apple.developer.team-identifier string $TEAM" "$OUT/appstore/app.entitlements" >/dev/null
     for c in $(find "$MAPP/Contents/Helpers" -type f -perm +111 2>/dev/null); do
       codesign --force --options runtime --preserve-metadata=identifier,entitlements --sign "$MID" "$c"; done
     codesign --force --options runtime --entitlements "$OUT/appstore/app.entitlements" --sign "$MID" "$MAPP"
+    codesign --verify --deep --strict "$MAPP"
     productbuild --component "$MAPP" /Applications --sign "$INST" "$OUT/appstore/$NAME-$VER.pkg"
+    X="$OUT/appstore/expanded"; rm -rf "$X"; pkgutil --expand-full "$OUT/appstore/$NAME-$VER.pkg" "$X" >/dev/null
+    ! xattr -lr "$X" 2>/dev/null | grep -q com.apple.quarantine || die "com.apple.quarantine in the package payload"
+    echo "payload: no com.apple.quarantine"; rm -rf "$X"
     echo "upload with Transporter: $OUT/appstore/$NAME-$VER.pkg"
   fi
 fi

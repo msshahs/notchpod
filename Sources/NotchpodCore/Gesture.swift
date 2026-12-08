@@ -2,6 +2,17 @@
 /// (no global monitor, no Accessibility). One swipe fires at most once per gesture.
 public enum Swipe: Equatable, Sendable { case down, up, left, right }
 
+/// Which sideways swipe skips forward (Settings › Gestures). Swipes are read as finger directions, already corrected
+/// for the system's natural-scrolling setting, so the choice means the same with it on or off.
+public enum SwipeSongs: String, CaseIterable, Sendable {
+  case natural, reversed   // natural: fingers right = next song (like pushing the track along)
+  public var title: String { self == .natural ? "Natural" : "Reversed" }
+  /// true: next song, false: previous, nil: not a song swipe.
+  public func next(_ s: Swipe) -> Bool? {
+    switch s { case .right: self == .natural; case .left: self == .reversed; default: nil }
+  }
+}
+
 public struct SwipeRecognizer: Equatable, Sendable {
   public enum Phase: Equatable, Sendable { case began, changed, ended, momentum, none }
 

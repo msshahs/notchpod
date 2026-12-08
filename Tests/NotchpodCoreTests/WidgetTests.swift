@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct LayoutTests {
   @Test func parsesDedupesAndCaps() {
-    #expect(WidgetLayout(raw: "music,shelf,music,calendar,timer,clipboard").widgets == [.music, .shelf, .calendar, .timer])
+    #expect(WidgetLayout(raw: "music,shelf,music,calendar,timer,clipboard,notes").widgets == [.music, .shelf, .calendar, .timer, .clipboard])
     #expect(WidgetLayout(raw: "bogus,timer").widgets == [.timer])          // unknown names from a newer version dropped
     #expect(WidgetLayout(raw: nil) == .standard && WidgetLayout(raw: "") == .standard)
     #expect(WidgetLayout(raw: "bogus").widgets == [.music])                // never empty
@@ -14,7 +14,9 @@ import Testing
   @Test func addRemoveMove() {
     var l = WidgetLayout([.music, .shelf])
     l.add(.timer); l.add(.timer); #expect(l.widgets == [.music, .shelf, .timer])
-    l.add(.calendar); l.add(.clipboard); #expect(l.widgets.count == 4 && !l.canAdd)
+    l.add(.calendar); l.add(.calculator); #expect(l.widgets.count == 5 && !l.canAdd)
+    l.add(.notes); #expect(l.widgets.count == 5)                            // five at most
+    l.remove(.calculator)
     l.move(.calendar, to: 0); #expect(l.widgets == [.calendar, .music, .shelf, .timer])
     l.move(.calendar, to: 99); #expect(l.widgets.last == .calendar)
     l.remove(.music); l.remove(.shelf); l.remove(.timer); l.remove(.calendar)
@@ -25,12 +27,12 @@ import Testing
     let one = IslandSize.standard.openSize(for: WidgetLayout([.timer]), notchHeight: 32)
     let four = IslandSize.standard.openSize(for: WidgetLayout([.music, .shelf, .calendar, .timer]), notchHeight: 32)
     #expect(one.width == 452)                                               // a lone timer: 400 + 2 × (12 + 14)
-    let expected: CGFloat = 1108  // 330 + 220 + 300 + 170 + 3 gaps of 12 + 2 × (12 padding + 14 ears)
+    let expected: CGFloat = 1038  // 260 + 220 + 300 + 170 + 3 gaps of 12 + 2 × (12 padding + 14 ears)
     #expect(four.width == expected)
     #expect(IslandSize.standard.openSize(for: WidgetLayout([.music, .shelf, .calendar, .timer]), notchHeight: 32, maxWidth: 900).width == 900)
     #expect(IslandSize.large.openSize(for: .standard, notchHeight: 32).height > IslandSize.compact.openSize(for: .standard, notchHeight: 32).height)
   }
-  /// Every widget set of 1–4 in every order, at every size: cards never intersect, keep the gap, and stay inside the
+  /// Every widget set of 1–5 in every order, at every size: cards never intersect, keep the gap, and stay inside the
   /// open island with its side and bottom padding (so nothing runs under a neighbour or off the island).
   @Test func cardsNeverOverlapInAnyLayout() {
     func permutations(_ a: [WidgetKind]) -> [[WidgetKind]] {
@@ -63,7 +65,7 @@ import Testing
         }
       }
     }
-    #expect(checked == (9 + 72 + 504 + 3024) * 3)   // 9 widget kinds
+    #expect(checked == (10 + 90 + 720 + 5040 + 30240) * 3)   // 10 widget kinds, up to 5
   }
 
   @Test func singleWidgetFillsTheIsland() {

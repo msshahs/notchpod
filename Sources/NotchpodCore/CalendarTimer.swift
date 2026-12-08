@@ -86,9 +86,27 @@ public struct MonthGrid: Equatable, Sendable {
 
 // MARK: Timer
 
+/// The timer card's start buttons, in minutes (Settings › Calendar & Timer). Up to four fit the card.
+public enum TimerPresets {
+  public static let defaults = [1, 5, 10, 25]
+  public static let limit = 4
+  public static let range = 1...(24 * 60)
+
+  /// What the card shows: clamped to a day, without duplicates, shortest first, at most `limit`; never empty.
+  public static func normalized(_ minutes: [Int]) -> [Int] {
+    let m = Array(Set(minutes.map { min(max($0, range.lowerBound), range.upperBound) })).sorted().prefix(limit)
+    return m.isEmpty ? defaults : Array(m)
+  }
+
+  /// "5m", "1h", "1h30" — short enough for the card's small buttons.
+  public static func label(_ minutes: Int) -> String {
+    minutes < 60 ? "\(minutes)m" : minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h\(String(format: "%02d", minutes % 60))"
+  }
+}
+
+
 /// A countdown with presets and a ring. Time is passed in, so the logic is tested without waiting.
 public struct CountdownTimer: Equatable, Sendable {
-  public static let presets: [Int] = [60, 180, 300, 600, 900, 1500]   // seconds: 1, 3, 5, 10, 15, 25 min
 
   public enum State: Equatable, Sendable { case idle, running(endsAt: Date), paused(remaining: Double), finished }
   public private(set) var state: State = .idle
